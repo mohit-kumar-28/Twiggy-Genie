@@ -41,14 +41,10 @@ describe("server health and reserved endpoints", () => {
     expect(parsed.database.status).toBe("disconnected");
   });
 
-  it("reserves POST /api/eval/token and /mcp with 501", async () => {
+  it("reserves /mcp with 501", async () => {
     const app = createApp({
       checkDb: async () => ({ status: "connected", latencyMs: 1 })
     });
-
-    const evalRes = await request(app).post("/api/eval/token");
-    expect(evalRes.status).toBe(501);
-    expect(evalRes.body.status).toBe("reserved");
 
     const mcpRes = await request(app).post("/mcp");
     expect(mcpRes.status).toBe(501);

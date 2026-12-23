@@ -1,33 +1,67 @@
+import type { PrismaClient } from "@prisma/client";
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
+import helmet from "helmet";
 import {
   HealthResponseSchema,
   ReservedEndpointResponseSchema,
   SIX_CITIES
 } from "@twiggy-genie/shared";
-import { checkDatabaseHealth, type DatabaseHealth } from "./db.js";
+import { checkDatabaseHealth, prisma as defaultPrisma, type DatabaseHealth } from "./db.js";
 import { createMcpServer } from "./mcp.js";
+import {
+  createAuthenticateMiddleware,
+  requireCsrfProtection
+} from "./middleware/authenticate.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import { createAddressRouter } from "./modules/addresses/address.routes.js";
+import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createDiscoveryRouter } from "./modules/discovery/discovery.routes.js";
+import { createDishRouter } from "./modules/dishes/dish.routes.js";
+import { createEvalRouter } from "./modules/eval/eval.routes.js";
+import { createProfileRouter } from "./modules/profile/profile.routes.js";
+import { createRestaurantRouter } from "./modules/restaurants/restaurant.routes.js";
+import { createTokenRouter } from "./modules/tokens/token.routes.js";
 
 export interface AppDependencies {
+  prisma?: PrismaClient;
   checkDb?: () => Promise<DatabaseHealth>;
   corsOrigin?: string;
+  clock?: () => Date;
 }
 
-const RESERVED_ENDPOINTS = ["POST /api/eval/token", "/mcp"];
+const RESERVED_ENDPOINTS = ["/mcp"];
 
 /**
- * Builds the Express application with health check and reserved Phase 1 routes.
+ * Builds the Express application with security middleware, auth/profile/address/token/eval APIs,
+ * health check, and reserved MCP endpoint.
  */
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
-  const checkDb = deps.checkDb ?? (() => checkDatabaseHealth());
-  const corsOrigin = deps.corsOrigin ?? process.env.CORS_ORIGIN ?? "http://localhost:5173";
+  const db = deps.prisma ?? defaultPrisma;
+  const checkDb = deps.checkDb ?? (() => checkDatabaseHealth(db));
+  const corsOrigin =
+    deps.corsOrigin ?? process.env.FRONTEND_URL ?? process.env.CORS_ORIGIN ?? "http://localhost:5173";
+  const allowedOrigins = corsOrigin
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
 
   // Ensure the official MCP SDK server can be instantiated cleanly at startup.
   createMcpServer();
 
-  app.use(cors({ origin: corsOrigin }));
-  app.use(express.json());
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: allowedOrigins,
+      credentials: true
+    })
+  );
+  app.use(express.json({ limit: "256kb" }));
+  app.use(cookieParser());
+  app.use(requireCsrfProtection(allowedOrigins));
+  app.use(createAuthenticateMiddleware(db));
 
   app.get("/health", async (_req: Request, res: Response) => {
     const database = await checkDb();
@@ -44,14 +78,14 @@ export function createApp(deps: AppDependencies = {}): Express {
     res.status(database.status === "connected" ? 200 : 503).json(payload);
   });
 
-  app.post("/api/eval/token", (_req: Request, res: Response) => {
-    const payload = ReservedEndpointResponseSchema.parse({
-      status: "reserved",
-      endpoint: "POST /api/eval/token",
-      message: "Reserved for evaluation token issuance in a later phase."
-    });
-    res.status(501).json(payload);
-  });
+  app.use("/api/auth", createAuthRouter(db));
+  app.use("/api/profile", createProfileRouter(db));
+  app.use("/api/addresses", createAddressRouter(db));
+  app.use("/api/tokens", createTokenRouter(db));
+  app.use("/api/eval", createEvalRouter(db));
+  app.use("/api/restaurants", createRestaurantRouter(db, deps.clock));
+  app.use("/api/dishes", createDishRouter(db, deps.clock));
+  app.use("/api/discovery", createDiscoveryRouter(db, deps.clock));
 
   app.all("/mcp", (_req: Request, res: Response) => {
     const payload = ReservedEndpointResponseSchema.parse({
@@ -61,6 +95,8 @@ export function createApp(deps: AppDependencies = {}): Express {
     });
     res.status(501).json(payload);
   });
+
+  app.use(errorHandler);
 
   return app;
 }

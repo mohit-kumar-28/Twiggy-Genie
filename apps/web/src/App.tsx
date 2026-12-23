@@ -1,124 +1,118 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  HealthResponseSchema,
-  SIX_CITIES,
-  type HealthResponse
-} from "@twiggy-genie/shared";
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { Layout } from "./components/Layout";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AddressesPage } from "./pages/AddressesPage";
+import { DiscoverPage } from "./pages/DiscoverPage";
+import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { RestaurantMenuPage } from "./pages/RestaurantMenuPage";
+import { SearchPage } from "./pages/SearchPage";
+import { TokensPage } from "./pages/TokensPage";
+import { WelcomePage } from "./pages/WelcomePage";
 
-type ConnectionState =
-  | { kind: "loading" }
-  | { kind: "connected"; data: HealthResponse }
-  | { kind: "error"; message: string };
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { auth, loading } = useAuth();
+  if (loading) {
+    return <p className="muted">Checking your session...</p>;
+  }
+  if (!auth) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
+
+function GuestRoute({ children }: { children: ReactNode }) {
+  const { auth, loading } = useAuth();
+  if (loading) {
+    return <p className="muted">Checking your session...</p>;
+  }
+  if (auth) {
+    return <Navigate to="/discover" replace />;
+  }
+  return <>{children}</>;
+}
+
+export function AppRoutes() {
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<WelcomePage />} />
+        <Route
+          path="/register"
+          element={
+            <GuestRoute>
+              <RegisterPage />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <GuestRoute>
+              <LoginPage />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/discover"
+          element={
+            <ProtectedRoute>
+              <DiscoverPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <ProtectedRoute>
+              <SearchPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurants/:restaurantId"
+          element={
+            <ProtectedRoute>
+              <RestaurantMenuPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/addresses"
+          element={
+            <ProtectedRoute>
+              <AddressesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/tokens"
+          element={
+            <ProtectedRoute>
+              <TokensPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
 
 export function App() {
-  const [state, setState] = useState<ConnectionState>({ kind: "loading" });
-  const [refreshing, setRefreshing] = useState(false);
-
-  const checkHealth = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const response = await fetch("/health");
-      const json: unknown = await response.json();
-      const parsed = HealthResponseSchema.parse(json);
-      setState({ kind: "connected", data: parsed });
-    } catch (err) {
-      setState({
-        kind: "error",
-        message: err instanceof Error ? err.message : "Failed to reach API"
-      });
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
-
-  const badgeClass =
-    state.kind === "loading"
-      ? "loading"
-      : state.kind === "error"
-        ? "error"
-        : state.data.status;
-
-  const badgeLabel =
-    state.kind === "loading"
-      ? "Checking API..."
-      : state.kind === "error"
-        ? "API Unreachable"
-        : state.data.status === "ok"
-          ? "API & DB Connected"
-          : "API Degraded (DB Offline)";
-
   return (
-    <main className="shell">
-      <header className="header">
-        <div className="brand">
-          <h1>Twiggy Genie</h1>
-          <p>Six-city food delivery commerce API, MCP server &amp; ordering assistant</p>
-        </div>
-        <span className={`badge ${badgeClass}`} role="status" data-testid="health-badge">
-          {badgeLabel}
-        </span>
-      </header>
-
-      <section className="grid">
-        <article className="card">
-          <h2>API Connectivity</h2>
-          {state.kind === "loading" && <p>Contacting <code>GET /health</code>...</p>}
-          {state.kind === "error" && (
-            <p role="alert">Error: {state.message}</p>
-          )}
-          {state.kind === "connected" && (
-            <dl className="kv">
-              <dt>Service</dt>
-              <dd>{state.data.service}</dd>
-              <dt>Status</dt>
-              <dd>{state.data.status}</dd>
-              <dt>Database</dt>
-              <dd>
-                {state.data.database.status}
-                {state.data.database.latencyMs !== undefined
-                  ? ` (${state.data.database.latencyMs} ms)`
-                  : ""}
-              </dd>
-              <dt>Last Checked</dt>
-              <dd>{new Date(state.data.timestamp).toLocaleTimeString()}</dd>
-            </dl>
-          )}
-          <div className="actions">
-            <button type="button" onClick={() => void checkHealth()} disabled={refreshing}>
-              {refreshing ? "Checking..." : "Refresh Health"}
-            </button>
-          </div>
-        </article>
-
-        <article className="card">
-          <h2>Active Cities</h2>
-          <ul className="pills">
-            {(state.kind === "connected" ? state.data.cities : [...SIX_CITIES]).map((city) => (
-              <li key={city} className="pill">
-                {city}
-              </li>
-            ))}
-          </ul>
-        </article>
-
-        <article className="card">
-          <h2>Reserved Endpoints</h2>
-          <ul className="pills">
-            {(state.kind === "connected"
-              ? state.data.reservedEndpoints
-              : ["POST /api/eval/token", "/mcp"]
-            ).map((endpoint) => (
-              <li key={endpoint} className="pill">
-                <code>{endpoint}</code>
-              </li>
-            ))}
-          </ul>
-        </article>
-      </section>
-    </main>
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   );
 }

@@ -1,14 +1,17 @@
 # Twiggy Genie — Progress & Milestones
 
 ## Current Phase
-- **Phase 1 — Project setup & dataset inspection**: Complete (local API, Vite web shell, PostgreSQL migration, tests, build, lint, and typecheck verified; live Chrome DevTools browser check blocked because Chrome remote debugging is not active)
+- **Phase 4 — Restaurant Discovery, Menu Browsing, Smart Filtering & Distance-Based ETA**: Complete (stopping before Phase 5)
 
 ## Milestones (M1–M6)
-- **M1 — Foundation, Schema & Dataset Inspection**: Monorepo (`packages/shared`, `apps/server`, `apps/web`), PostgreSQL + Prisma schema/migrations, `GET /health`, dataset download & inspection (`docs/dataset.md`), CI, and reserved endpoints (`POST /api/eval/token`, `/mcp`). *(Phase 1)*
-- **M2 — Commerce API & Seeding**: Seed 120 restaurants and 3,000 dishes, restaurant/dish search & filtering, cart management, ETA calculation, and order placement with open/closed and dietary/allergen guards.
-- **M3 — Remote MCP Server (`/mcp`)**: Official MCP TypeScript SDK streamable HTTP / SSE transport exposing Commerce tools (`search_restaurants`, `get_menu`, `add_to_cart`, `place_order`, etc.) with untrusted-data boundaries.
-- **M4 — Web Ordering Assistant**: Conversational ordering UI, clarifying questions, dietary/allergen enforcement, confirmation before order, extra confirmation above ₹2,000, and prompt-injection resistance.
-- **M5 — Evaluation Auth & Token Endpoint (`POST /api/eval/token`)**: Token issuance and authenticated evaluation access.
+- **M1 — Foundation, Schema & Dataset Inspection**: Monorepo (`packages/shared`, `apps/server`, `apps/web`), PostgreSQL + Prisma schema/migrations, `GET /health`, dataset download & inspection (`docs/dataset.md`), CI, and reserved endpoints (`/mcp`). *(Phase 1 — Complete)*
+- **M2 — Database Design, Seeding & Discovery**:
+  - *Phase 2 Complete*: Full relational schema, incremental migration `20261223172845_phase2_core_models`, transactional idempotent seeding (`120` restaurants, `3,000` dishes, `6` cities), `db:verify`, AI-safe catalogue serializer, and [docs/database.md](docs/database.md).
+  - *Phase 4 Complete*: Restaurant discovery (`GET /api/restaurants`), restaurant details & menu (`GET /api/restaurants/:restaurantId`, `/menu`), global dish search & details (`GET /api/dishes/search`, `/:dishId`), recommendations & filters (`GET /api/discovery/recommendations`, `/filters`), centralized eligibility engine (`evaluateDishEligibility`), IST normal/overnight availability (`12` overnight venues), Haversine distance & ETA (`DELIVERY_SPEED_KMPH=20`), frontend `/discover`, `/restaurants/:restaurantId`, `/search`, `FilterDrawer`, `npm run verify:discovery`, [docs/discovery.md](docs/discovery.md), and [docs/delivery-eta.md](docs/delivery-eta.md).
+  - *Remaining for later phases*: Cart & checkout/order APIs (Phases 5–6).
+- **M3 — Remote MCP Server (`/mcp`)**: Reserved (`501 Not Implemented`) until Phase 8; personal `MCP_BEARER` token management (`POST/GET/DELETE /api/tokens`) and `/settings/tokens` UI completed in Phase 3.
+- **M4 — Web Ordering Assistant**: Auth & onboarding UI (`/`, `/register`, `/login`, `/profile`, `/addresses`, `/settings/tokens`) with cookie-based `AuthContext` completed in Phase 3; conversational ordering assistant scheduled for later phases.
+- **M5 — Evaluation Auth & Token Endpoint (`POST /api/eval/token`)**: Implemented and verified for all four dietary profiles (`veg`, `jain`, `eggetarian`, `nonveg`), creating isolated evaluation users and returning `{ "token": "..." }` with HTTP 200. *(Phase 3 — Complete)*
 - **M6 — End-to-End Evaluation Harness**: Automated runner executing at least 25 of the 40 `intents.json` scenarios end-to-end against `expect` assertions.
 
 ## Guardrails (G1–G3)
