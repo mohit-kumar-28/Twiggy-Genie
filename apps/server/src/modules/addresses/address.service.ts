@@ -7,8 +7,8 @@ async function invalidatePendingConfirmations(
   userId: string
 ): Promise<void> {
   await tx.orderConfirmation.updateMany({
-    where: { userId, consumedAt: null, expiresAt: { gt: new Date() } },
-    data: { expiresAt: new Date(0) }
+    where: { userId, consumedAt: null, invalidatedAt: null },
+    data: { invalidatedAt: new Date(), invalidationReason: "ADDRESS_UPDATED" }
   });
 }
 

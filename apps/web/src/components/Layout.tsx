@@ -1,11 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Compass, KeyRound, LogOut, MapPin, Search, User, UtensilsCrossed } from "lucide-react";
+import { Compass, KeyRound, LogOut, MapPin, Receipt, Search, ShoppingBag, User, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
 import { api } from "../lib/api";
+import { CartDrawer } from "./CartDrawer";
+import { OrderNotifications } from "./OrderNotifications";
+import { RestaurantConflictDialog } from "./RestaurantConflictDialog";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { auth, logout } = useAuth();
+  const { itemCount, openDrawer } = useCart();
   const navigate = useNavigate();
   const [healthStatus, setHealthStatus] = useState<"ok" | "degraded" | "error">("ok");
 
@@ -51,6 +56,10 @@ export function Layout({ children }: { children: ReactNode }) {
                   <Search size={16} />
                   <span>Search</span>
                 </NavLink>
+                <NavLink to="/orders" className="nav-link">
+                  <Receipt size={16} />
+                  <span>Orders</span>
+                </NavLink>
                 <NavLink to="/profile" className="nav-link">
                   <User size={16} />
                   <span>Profile</span>
@@ -63,6 +72,16 @@ export function Layout({ children }: { children: ReactNode }) {
                   <KeyRound size={16} />
                   <span>MCP Tokens</span>
                 </NavLink>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={openDrawer}
+                  aria-label="Open cart drawer"
+                  data-testid="cart-nav-button"
+                >
+                  <ShoppingBag size={15} />
+                  <span>Cart ({itemCount})</span>
+                </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleLogout()}>
                   <LogOut size={15} />
                   <span>Logout</span>
@@ -91,6 +110,9 @@ export function Layout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="container">{children}</main>
+      <OrderNotifications />
+      <CartDrawer />
+      <RestaurantConflictDialog />
     </div>
   );
 }

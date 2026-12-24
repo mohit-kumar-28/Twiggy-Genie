@@ -112,3 +112,105 @@ export function serializeDiscoveryMatchForAI(input: {
     matchingDishes: input.matchingDishes.map(serializeDishForAI)
   };
 }
+
+import type { CartView } from "@twiggy-genie/shared";
+
+/**
+ * Serializes a CartView for AI/MCP consumers, stripping any free-form text fields
+ * while preserving authoritative pricing, ETA, and validation metadata.
+ */
+export function serializeCartForAI(cart: CartView) {
+  return {
+    id: cart.id,
+    version: cart.version,
+    status: cart.status,
+    restaurant: cart.restaurant
+      ? {
+          id: cart.restaurant.id,
+          name: sanitizeLabel(cart.restaurant.name),
+          cuisine: sanitizeLabel(cart.restaurant.cuisine),
+          city: sanitizeLabel(cart.restaurant.city),
+          isOpen: cart.restaurant.isOpen,
+          nextOpeningTime: cart.restaurant.nextOpeningTime,
+          distanceKm: cart.restaurant.distanceKm
+        }
+      : null,
+    items: cart.items.map((item) => ({
+      id: item.id,
+      dishId: item.dishId,
+      dishName: sanitizeLabel(item.dishName),
+      unitPricePaise: item.unitPricePaise,
+      quantity: item.quantity,
+      lineTotalPaise: item.lineTotalPaise,
+      vegType: item.vegType,
+      jainFriendly: item.jainFriendly,
+      spiceLevel: item.spiceLevel,
+      allergens: [...item.allergens]
+    })),
+    itemCount: cart.itemCount,
+    pricing: cart.pricing,
+    estimatedDeliveryMinutes: cart.estimatedDeliveryMinutes,
+    validation: cart.validation
+  };
+}
+
+import type { OrderDetailView, OrderPreviewResponse } from "@twiggy-genie/shared";
+
+/**
+ * Serializes an OrderPreviewResponse for AI/MCP consumers without exposing
+ * raw descriptions or private street addresses.
+ */
+export function serializeOrderPreviewForAI(preview: OrderPreviewResponse) {
+  return {
+    confirmation_id: preview.confirmationId,
+    expires_at: preview.expiresAt,
+    cart_version: preview.cartVersion,
+    restaurant: {
+      id: preview.restaurant.id,
+      name: sanitizeLabel(preview.restaurant.name),
+      cuisine: sanitizeLabel(preview.restaurant.cuisine),
+      city: sanitizeLabel(preview.restaurant.city)
+    },
+    items: preview.items.map((item) => ({
+      dish_id: item.dishId,
+      name: sanitizeLabel(item.name),
+      quantity: item.quantity,
+      unit_price_paise: item.unitPricePaise,
+      line_total_paise: item.lineTotalPaise
+    })),
+    pricing: preview.pricing,
+    budget: preview.budget,
+    delivery: {
+      city: preview.delivery.city,
+      estimated_delivery_minutes: preview.delivery.estimatedDeliveryMinutes,
+      is_approximate: preview.delivery.isApproximate
+    },
+    requires_additional_confirmation: preview.requiresAdditionalConfirmation,
+    status: preview.status
+  };
+}
+
+/**
+ * Serializes an OrderDetailView for AI/MCP consumers without exposing
+ * private street coordinates or untrusted descriptions.
+ */
+export function serializeOrderForAI(order: OrderDetailView) {
+  return {
+    order_id: order.orderId,
+    status: order.status,
+    restaurant: {
+      id: order.restaurant.id,
+      name: sanitizeLabel(order.restaurant.name)
+    },
+    items: order.items.map((i) => ({
+      dish_id: i.dishId,
+      name: sanitizeLabel(i.name),
+      quantity: i.quantity,
+      unit_price_paise: i.unitPricePaise,
+      line_total_paise: i.lineTotalPaise
+    })),
+    pricing: order.pricing,
+    estimated_delivery_minutes: order.estimatedDeliveryMinutes,
+    placed_at: order.placedAt
+  };
+}

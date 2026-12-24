@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Clock, Flame, Search, SlidersHorizontal, Star } from "lucide-react";
+import { Clock, Flame, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
 import { SIX_CITIES, type Allergen, type City, type Diet, type SortBy } from "@twiggy-genie/shared";
 import { FilterDrawer, type DiscoveryFilterState } from "../components/FilterDrawer";
 import { RestaurantCard } from "../components/RestaurantCard";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
 import {
   ApiClientError,
   discoveryApi,
@@ -14,6 +15,7 @@ import {
 
 export function SearchPage() {
   const { auth } = useAuth();
+  const { addItem, mutating } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [queryInput, setQueryInput] = useState(searchParams.get("query") ?? "");
@@ -215,13 +217,15 @@ export function SearchPage() {
             <h2 className="section-title">Matching Dishes ({dishes.length})</h2>
             <div className="card-list">
               {dishes.map((d) => (
-                <Link
+                <div
                   key={d.id}
-                  to={`/restaurants/${encodeURIComponent(d.restaurant.id)}`}
                   className="card"
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", color: "inherit", textDecoration: "none" }}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}
                 >
-                  <div>
+                  <Link
+                    to={`/restaurants/${encodeURIComponent(d.restaurant.id)}`}
+                    style={{ color: "inherit", textDecoration: "none", flex: "1 1 240px" }}
+                  >
                     <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
                       <span className={`tag-diet ${d.vegType}`}>{d.vegType.toUpperCase()}</span>
                       {d.jainFriendly && <span className="tag-diet jain">Jain</span>}
@@ -241,9 +245,20 @@ export function SearchPage() {
                         <Star size={13} color="#d97706" /> {d.rating.toFixed(1)}
                       </span>
                     </div>
+                  </Link>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                    <strong style={{ fontSize: "1.05rem", color: "#ff6b35" }}>₹{d.price}</strong>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={mutating || !d.isAvailable || !d.restaurant.isOpen}
+                      onClick={() => void addItem({ dishId: d.id, quantity: 1 })}
+                    >
+                      <Plus size={14} />
+                      <span>Add</span>
+                    </button>
                   </div>
-                  <strong style={{ fontSize: "1.05rem", color: "#ff6b35" }}>₹{d.price}</strong>
-                </Link>
+                </div>
               ))}
             </div>
           </section>

@@ -18,7 +18,10 @@
     "db:seed": "npm run db:seed -w @twiggy-genie/server",
     "db:verify": "npm run db:verify -w @twiggy-genie/server",
     "db:studio": "npm run db:studio -w @twiggy-genie/server",
-    "verify:discovery": "npm run verify:discovery -w @twiggy-genie/server"
+    "verify:discovery": "npm run verify:discovery -w @twiggy-genie/server",
+    "verify:cart": "npm run verify:cart -w @twiggy-genie/server",
+    "verify:checkout": "npm run verify:checkout -w @twiggy-genie/server",
+    "verify:tracking": "npm run verify:tracking -w @twiggy-genie/server"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",

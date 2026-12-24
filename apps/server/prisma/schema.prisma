@@ -176,17 +176,23 @@ model Dish {
 }
 
 model Cart {
-  id            String              @id @default(cuid())
-  userId        String              @map("user_id")
-  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurantId  String?             @map("restaurant_id")
-  restaurant    Restaurant?         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  version       Int                 @default(1)
-  status        CartStatus          @default(ACTIVE)
-  items         CartItem[]
-  confirmations OrderConfirmation[]
-  createdAt     DateTime            @default(now()) @map("created_at")
-  updatedAt     DateTime            @updatedAt @map("updated_at")
+  id                     String              @id @default(cuid())
+  userId                 String              @map("user_id")
+  user                   User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId           String?             @map("restaurant_id")
+  restaurant             Restaurant?         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  addressId              String?             @map("address_id")
+  requestDiet            Diet?               @map("request_diet")
+  requestAllergens       String[]            @default([]) @map("request_allergens")
+  requestBudgetPaise     Int?                @map("request_budget_paise")
+  requestBudgetInclusive Boolean             @default(true) @map("request_budget_inclusive")
+  requestMaxEtaMinutes   Int?                @map("request_max_eta_minutes")
+  version                Int                 @default(1)
+  status                 CartStatus          @default(ACTIVE)
+  items                  CartItem[]
+  confirmations          OrderConfirmation[]
+  createdAt              DateTime            @default(now()) @map("created_at")
+  updatedAt              DateTime            @updatedAt @map("updated_at")
 
   @@index([userId])
   @@map("carts")
@@ -213,16 +219,24 @@ model OrderConfirmation {
   cartId                         String    @map("cart_id")
   cart                           Cart      @relation(fields: [cartId], references: [id], onDelete: Restrict)
   cartVersion                    Int       @map("cart_version")
+  restaurantId                   String?   @map("restaurant_id")
   confirmationTokenHash          String    @unique @map("confirmation_token_hash")
   cartSnapshot                   Json      @map("cart_snapshot")
+  pricingSnapshot                Json?     @map("pricing_snapshot")
+  constraintsSnapshot            Json?     @map("constraints_snapshot")
   profileSnapshot                Json?     @map("profile_snapshot")
   addressSnapshot                Json?     @map("address_snapshot")
   profileUpdatedAt               DateTime? @map("profile_updated_at")
   addressUpdatedAt               DateTime? @map("address_updated_at")
+  estimatedDeliveryMinutes       Int?      @map("estimated_delivery_minutes")
   totalAmountPaise               Int       @map("total_amount_paise")
   expiresAt                      DateTime  @map("expires_at")
   consumedAt                     DateTime? @map("consumed_at")
+  invalidatedAt                  DateTime? @map("invalidated_at")
+  invalidationReason             String?   @map("invalidation_reason")
   requiresAdditionalConfirmation Boolean   @default(false) @map("requires_additional_confirmation")
+  additionalChallengeHash        String?   @unique @map("additional_challenge_hash")
+  additionalChallengeExpiresAt   DateTime? @map("additional_challenge_expires_at")
   additionalConfirmedAt          DateTime? @map("additional_confirmed_at")
   order                          Order?
   createdAt                      DateTime  @default(now()) @map("created_at")
@@ -241,14 +255,28 @@ model Order {
   confirmationId           String               @unique @map("confirmation_id")
   confirmation             OrderConfirmation    @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
   deliveryAddressSnapshot  Json                 @map("delivery_address_snapshot")
+  restaurantSnapshot       Json?                @map("restaurant_snapshot")
   subtotalPaise            Int                  @map("subtotal_paise")
   deliveryFeePaise         Int                  @map("delivery_fee_paise")
+  packagingFeePaise        Int                  @default(0) @map("packaging_fee_paise")
+  taxPaise                 Int                  @default(0) @map("tax_paise")
+  discountPaise            Int                  @default(0) @map("discount_paise")
   totalAmountPaise         Int                  @map("total_amount_paise")
   status                   OrderStatus          @default(PLACED)
+  statusVersion            Int                  @default(1) @map("status_version")
   estimatedDeliveryMinutes Int                  @map("estimated_delivery_minutes")
+  estimatedDeliveryAt      DateTime?            @map("estimated_delivery_at")
+  simulatedDeliveryAt      DateTime?            @map("simulated_delivery_at")
+  simulatorStartedAt       DateTime?            @map("simulator_started_at")
+  nextTransitionAt         DateTime?            @map("next_transition_at")
   placedAt                 DateTime             @default(now()) @map("placed_at")
+  acceptedAt               DateTime?            @map("accepted_at")
+  preparingAt              DateTime?            @map("preparing_at")
+  outForDeliveryAt         DateTime?            @map("out_for_delivery_at")
   deliveredAt              DateTime?            @map("delivered_at")
   cancelledAt              DateTime?            @map("cancelled_at")
+  cancellationReason       String?              @map("cancellation_reason")
+  cancelledBy              String?              @map("cancelled_by")
   items                    OrderItem[]
   statusHistory            OrderStatusHistory[]
   createdAt                DateTime             @default(now()) @map("created_at")
@@ -256,6 +284,7 @@ model Order {
 
   @@index([userId])
   @@index([status])
+  @@index([status, nextTransitionAt])
   @@map("orders")
 }
 
@@ -276,13 +305,17 @@ model OrderItem {
 }
 
 model OrderStatusHistory {
-  id        String      @id @default(cuid())
-  orderId   String      @map("order_id")
-  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  status    OrderStatus
-  timestamp DateTime    @default(now())
-  notes     String?
+  id             String       @id @default(cuid())
+  orderId        String       @map("order_id")
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  previousStatus OrderStatus? @map("previous_status")
+  status         OrderStatus
+  timestamp      DateTime     @default(now())
+  notes          String?
+  source         String       @default("CHECKOUT")
+  eventSequence  Int          @default(1) @map("event_sequence")
 
+  @@unique([orderId, eventSequence])
   @@index([orderId])
   @@map("order_status_history")
 }

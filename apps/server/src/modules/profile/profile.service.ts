@@ -68,9 +68,12 @@ export async function updateUserProfile(
         where: {
           userId,
           consumedAt: null,
-          expiresAt: { gt: new Date() }
+          invalidatedAt: null
         },
-        data: { expiresAt: new Date(0) }
+        data: {
+          invalidatedAt: new Date(),
+          invalidationReason: "PROFILE_UPDATED"
+        }
       });
     }
 

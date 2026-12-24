@@ -17,6 +17,8 @@ import {
 import { errorHandler } from "./middleware/errorHandler.js";
 import { createAddressRouter } from "./modules/addresses/address.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createCartRouter } from "./modules/cart/cart.routes.js";
+import { createOrderRouter } from "./modules/checkout/checkout.routes.js";
 import { createDiscoveryRouter } from "./modules/discovery/discovery.routes.js";
 import { createDishRouter } from "./modules/dishes/dish.routes.js";
 import { createEvalRouter } from "./modules/eval/eval.routes.js";
@@ -86,6 +88,8 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use("/api/restaurants", createRestaurantRouter(db, deps.clock));
   app.use("/api/dishes", createDishRouter(db, deps.clock));
   app.use("/api/discovery", createDiscoveryRouter(db, deps.clock));
+  app.use("/api/cart", createCartRouter(db, deps.clock));
+  app.use("/api/orders", createOrderRouter(db, deps.clock));
 
   app.all("/mcp", (_req: Request, res: Response) => {
     const payload = ReservedEndpointResponseSchema.parse({

@@ -639,3 +639,335 @@ export const DishSearchQuerySchema = z
   );
 
 export type DishSearchQuery = z.infer<typeof DishSearchQuerySchema>;
+
+
+// ============================================================================
+// Phase 5: Cart Management & Authoritative Pricing Contracts
+// ============================================================================
+
+export const MAX_CART_ITEM_QUANTITY = 20;
+
+export const CartQuantitySchema = z
+  .number({ invalid_type_error: "Quantity must be an integer." })
+  .int("Quantity must be a whole number.")
+  .min(1, "Quantity must be at least 1.")
+  .max(MAX_CART_ITEM_QUANTITY, `Quantity cannot exceed ${MAX_CART_ITEM_QUANTITY} per item.`);
+
+export const AddCartItemSchema = z.object({
+  dishId: z.string().trim().min(1, "dishId is required."),
+  quantity: CartQuantitySchema.default(1),
+  replaceCart: z.boolean().optional(),
+  addressId: z.string().trim().min(1).optional(),
+  requestDiet: DietSchema.optional(),
+  excludeAllergens: FlexibleAllergensSchema.optional(),
+  maxBudget: BudgetRupeesSchema.optional(),
+  maxBudgetInclusive: z.boolean().optional(),
+  maxEta: z.number().int().positive().optional()
+});
+export type AddCartItemRequest = z.infer<typeof AddCartItemSchema>;
+
+export const UpdateCartItemSchema = z.object({
+  quantity: CartQuantitySchema
+});
+export type UpdateCartItemRequest = z.infer<typeof UpdateCartItemSchema>;
+
+export const SubstituteCartItemSchema = z.object({
+  oldDishId: z.string().trim().min(1, "oldDishId is required."),
+  newDishId: z.string().trim().min(1, "newDishId is required."),
+  quantity: CartQuantitySchema.optional()
+});
+export type SubstituteCartItemRequest = z.infer<typeof SubstituteCartItemSchema>;
+
+export interface CartPricingBreakdown {
+  subtotalPaise: number;
+  deliveryFeePaise: number;
+  packagingFeePaise: number;
+  taxPaise: number;
+  discountPaise: number;
+  totalAmountPaise: number;
+  subtotalRupees: number;
+  deliveryFeeRupees: number;
+  packagingFeeRupees: number;
+  taxRupees: number;
+  discountRupees: number;
+  totalAmountRupees: number;
+  effectiveBudgetPaise: number | null;
+  effectiveBudgetRupees: number | null;
+  effectiveBudgetInclusive: boolean;
+  remainingBudgetPaise: number | null;
+  remainingBudgetRupees: number | null;
+}
+
+export interface CartItemView {
+  id: string;
+  dishId: string;
+  dishName: string;
+  unitPricePaise: number;
+  unitPriceRupees: number;
+  quantity: number;
+  lineTotalPaise: number;
+  lineTotalRupees: number;
+  vegType: string;
+  jainFriendly: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  prepMinutes: number;
+  isAvailable: boolean;
+}
+
+export interface CartView {
+  id: string;
+  version: number;
+  status: "ACTIVE" | "CHECKED_OUT" | "ABANDONED";
+  restaurant: {
+    id: string;
+    name: string;
+    cuisine: string;
+    city: string;
+    isOpen: boolean;
+    nextOpeningTime: string | null;
+    distanceKm: number;
+  } | null;
+  items: CartItemView[];
+  itemCount: number;
+  pricing: CartPricingBreakdown;
+  estimatedDeliveryMinutes: number | null;
+  deliveryContext: {
+    city: City;
+    addressId: string | null;
+    isApproximate: boolean;
+    label: string;
+  };
+  persistedRestrictions: {
+    requestDiet: Diet | null;
+    requestAllergens: Allergen[];
+    requestBudgetRupees: number | null;
+    requestBudgetInclusive: boolean;
+    requestMaxEtaMinutes: number | null;
+  };
+  validation: {
+    isValid: boolean;
+    warnings: Array<{ code: string; message: string }>;
+  };
+}
+
+
+// ============================================================================
+// Phase 6: Checkout, Order Preview, Confirmation & Order History Contracts
+// ============================================================================
+
+export const HIGH_VALUE_ORDER_THRESHOLD_PAISE_DEFAULT = 200_000; // ₹2,000.00
+
+export const OrderPreviewRequestSchema = z
+  .object({
+    addressId: z.string().trim().min(1).optional(),
+    cartVersion: z.number().int().positive().optional()
+  })
+  .strict()
+  .default({});
+export type OrderPreviewRequest = z.infer<typeof OrderPreviewRequestSchema>;
+
+// Strictly reject forged approval booleans, client totals, or arbitrary order items
+export const PlaceOrderRequestSchema = z
+  .object({
+    confirmationId: z.string().trim().min(1, "confirmationId is required."),
+    additionalConfirmationId: z.string().trim().min(1).optional()
+  })
+  .strict();
+export type PlaceOrderRequest = z.infer<typeof PlaceOrderRequestSchema>;
+
+export const OrderListQuerySchema = z.object({
+  status: z
+    .enum(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"])
+    .optional(),
+  scope: z.enum(["all", "active", "delivered", "cancelled"]).optional(),
+  page: optionalIntQuery(1).default(1),
+  limit: optionalIntQuery(1, 50).default(10)
+});
+export type OrderListQuery = z.infer<typeof OrderListQuerySchema>;
+
+export interface OrderPreviewResponse {
+  confirmationId: string;
+  expiresAt: string;
+  cartVersion: number;
+  restaurant: {
+    id: string;
+    name: string;
+    cuisine: string;
+    city: string;
+  };
+  items: Array<{
+    dishId: string;
+    name: string;
+    quantity: number;
+    unitPricePaise: number;
+    lineTotalPaise: number;
+    vegType: string;
+    jainFriendly: boolean;
+    allergens: string[];
+  }>;
+  pricing: {
+    subtotalPaise: number;
+    deliveryFeePaise: number;
+    packagingFeePaise: number;
+    taxPaise: number;
+    discountPaise: number;
+    totalAmountPaise: number;
+  };
+  budget: {
+    effectiveBudgetPaise: number | null;
+    remainingBudgetPaise: number | null;
+    inclusive: boolean;
+  };
+  delivery: {
+    city: City;
+    addressId: string | null;
+    label: string;
+    addressLine: string | null;
+    estimatedDeliveryMinutes: number;
+    isApproximate: boolean;
+  };
+  requiresAdditionalConfirmation: boolean;
+  status: "AWAITING_CONFIRMATION";
+}
+
+export interface OrderSummaryView {
+  orderId: string;
+  status: string;
+  restaurant: {
+    id: string;
+    name: string;
+    cuisine?: string;
+    city?: string;
+  };
+  itemCount: number;
+  itemSummary: string;
+  pricing: {
+    subtotalPaise: number;
+    deliveryFeePaise: number;
+    packagingFeePaise: number;
+    taxPaise: number;
+    discountPaise: number;
+    totalAmountPaise: number;
+  };
+  estimatedDeliveryMinutes: number;
+  placedAt: string;
+}
+
+export interface OrderDetailView extends OrderSummaryView {
+  deliveryAddress: {
+    city: string;
+    label: string;
+    addressLine: string | null;
+    isApproximate: boolean;
+  };
+  items: Array<{
+    id: string;
+    dishId: string;
+    name: string;
+    quantity: number;
+    unitPricePaise: number;
+    lineTotalPaise: number;
+    vegType: string;
+    jainFriendly: boolean;
+    spiceLevel: number;
+    allergens: string[];
+  }>;
+  statusHistory: Array<{
+    id: string;
+    status: string;
+    timestamp: string;
+    notes: string | null;
+  }>;
+}
+
+
+// ============================================================================
+// Phase 7: Order Lifecycle, Cancellation & Real-Time SSE Tracking Contracts
+// ============================================================================
+
+export const OrderStatusSchema = z.enum([
+  "PLACED",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "CANCELLED"
+]);
+export type OrderStatusType = z.infer<typeof OrderStatusSchema>;
+
+export const CANCELLATION_REASONS = [
+  "Changed my mind",
+  "Ordered by mistake",
+  "Incorrect delivery address",
+  "Delivery time is too long",
+  "Need to modify the order",
+  "Other"
+] as const;
+
+export const CancelOrderRequestSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(2, "Please provide a cancellation reason.")
+    .max(240, "Cancellation reason must be 240 characters or fewer.")
+    .default("Changed my mind")
+});
+export type CancelOrderRequest = z.infer<typeof CancelOrderRequestSchema>;
+
+export interface OrderTimelineEntry {
+  id: string;
+  previousStatus: OrderStatusType | null;
+  status: OrderStatusType;
+  timestamp: string;
+  notes: string | null;
+  source: string;
+  eventSequence: number;
+}
+
+export interface OrderTrackingView {
+  orderId: string;
+  status: OrderStatusType;
+  statusVersion: number;
+  restaurant: {
+    id: string;
+    name: string;
+    cuisine?: string;
+    city?: string;
+  };
+  placedAt: string;
+  estimatedDeliveryMinutes: number;
+  estimatedDeliveryAt: string | null;
+  simulationMode: "demo" | "eta";
+  simulatedDeliveryAt: string | null;
+  remainingSeconds: number;
+  progressPercentage: number;
+  canCancel: boolean;
+  cancellationReason: string | null;
+  orderCancellationReason: string | null;
+  isTerminal: boolean;
+  isSimulated: true;
+  timeline: OrderTimelineEntry[];
+}
+
+export const OrderSseEventPayloadSchema = z.object({
+  orderId: z.string(),
+  previousStatus: OrderStatusSchema.nullable(),
+  status: OrderStatusSchema,
+  statusVersion: z.number().int().positive(),
+  timestamp: z.string(),
+  remainingSeconds: z.number().int().nonnegative(),
+  progressPercentage: z.number().int().min(0).max(100),
+  canCancel: z.boolean(),
+  isTerminal: z.boolean(),
+  message: z.string()
+});
+export type OrderSseEventPayload = z.infer<typeof OrderSseEventPayloadSchema>;
+
+export interface GenieOrderUpdateEvent {
+  type: "order_update";
+  orderId: string;
+  status: OrderStatusType;
+  message: string;
+  timestamp: string;
+}

@@ -14,7 +14,10 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:verify": "tsx src/db/verify.ts",
     "db:studio": "prisma studio",
-    "verify:discovery": "tsx src/db/verifyDiscovery.ts"
+    "verify:discovery": "tsx src/db/verifyDiscovery.ts",
+    "verify:cart": "tsx src/db/verifyCart.ts",
+    "verify:checkout": "tsx src/db/verifyCheckout.ts",
+    "verify:tracking": "tsx src/db/verifyTracking.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.8.0",

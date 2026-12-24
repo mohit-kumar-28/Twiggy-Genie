@@ -65,9 +65,8 @@ async function main() {
   dotenv.config({ path: path.join(repoRoot, ".env") });
 
   const dbUrl =
-    process.env.TEST_DATABASE_URL ??
     process.env.DATABASE_URL ??
-    "postgresql://postgres:postgres@localhost:5434/twiggy_genie_test?schema=public";
+    "postgresql://postgres:postgres@localhost:5434/twiggy_genie?schema=public";
 
   const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
   const app = createApp({ prisma, clock: () => DAYTIME_IST });
@@ -75,6 +74,16 @@ async function main() {
   let totalViolations = 0;
 
   try {
+    const [restCount, dishCount] = await Promise.all([
+      prisma.restaurant.count(),
+      prisma.dish.count()
+    ]);
+    if (restCount < 120 || dishCount < 3000) {
+      throw new Error(
+        `Expected seeded catalogue (>=120 restaurants, >=3000 dishes), found ${restCount} restaurants and ${dishCount} dishes.`
+      );
+    }
+
     console.log("=== Commerce Discovery Verification (Deterministic 13:00 IST Clock) ===");
 
     for (const sc of SCENARIOS) {
@@ -143,6 +152,10 @@ async function main() {
         budgetViolations +
         etaViolations +
         closedViolations;
+
+      if (restaurants.length === 0 || dishes.length === 0) {
+        throw new Error(`Expected positive matches for ${sc.name}, got 0 results.`);
+      }
 
       console.log(`\n${sc.name}`);
       console.log(`  City: ${sc.profile.city} | Filters: ${sc.queryString}`);

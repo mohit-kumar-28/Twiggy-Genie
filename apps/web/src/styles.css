@@ -133,6 +133,12 @@ a:hover {
   padding: 1.5rem 1.25rem 3rem;
 }
 
+.container > *,
+.container section {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .narrow {
   max-width: 560px;
   margin: 0 auto;
@@ -558,11 +564,19 @@ a:hover {
   margin: 0 0 0.75rem;
 }
 
+section {
+  min-width: 0;
+}
+
 .cuisine-strip,
 .rec-strip {
   display: flex;
   gap: 0.65rem;
   overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding-bottom: 0.35rem;
 }
 
@@ -783,5 +797,191 @@ a:hover {
     max-width: 100%;
     height: 88vh;
     border-radius: 18px 18px 0 0;
+  }
+}
+
+/* Phase 5 Cart & Quantity Controls */
+.cart-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.cart-item-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.qty-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.qty-btn {
+  border: none;
+  background: transparent;
+  padding: 0.35rem 0.55rem;
+  cursor: pointer;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+}
+
+.qty-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.qty-value {
+  min-width: 24px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.summary-rows {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.summary-rows > div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.92rem;
+}
+
+.summary-rows dt {
+  color: var(--muted);
+}
+
+.summary-rows dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.summary-total {
+  padding-top: 0.55rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 1rem;
+}
+
+.summary-total dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.budget-box {
+  margin-top: 0.85rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.budget-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.budget-bar-fill {
+  height: 100%;
+  background: var(--success);
+}
+
+.budget-bar-fill.over {
+  background: var(--error);
+}
+
+/* Phase 7 Tracking, Timeline, Simulated Route & Toast Notifications */
+.delivery-visual-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+
+.delivery-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.delivery-progress-line,
+.delivery-rider {
+  transition: all 0.45s ease;
+}
+
+.timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.timeline-step {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.timeline-step.current {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.timeline-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  display: inline-block;
+}
+
+.toast-stack {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  z-index: 70;
+  max-width: 320px;
+}
+
+.toast-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delivery-progress-line,
+  .delivery-rider,
+  .restaurant-card {
+    transition: none;
   }
 }

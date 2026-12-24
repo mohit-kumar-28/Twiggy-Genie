@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronUp, Clock, Flame, MapPin, Search, Star } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Clock, Flame, MapPin, Plus, Search, Star } from "lucide-react";
 import { SPICE_LEVEL_LABELS } from "@twiggy-genie/shared";
+import { useCart } from "../context/CartContext";
 import { ApiClientError, discoveryApi, type DishView } from "../lib/api";
 
 export function RestaurantMenuPage() {
   const { restaurantId } = useParams<{ restaurantId: string }>();
+  const { addItem, mutating, error: cartError, clearError } = useCart();
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -183,6 +185,14 @@ export function RestaurantMenuPage() {
 
       <section>
         <h2 className="section-title">Compatible Menu Items ({totalDishes})</h2>
+        {cartError && (
+          <div className="alert alert-error" role="alert" style={{ marginBottom: "0.85rem", justifyContent: "space-between" }}>
+            <span>{cartError}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={clearError}>
+              Dismiss
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="card-list">
             {[1, 2, 3].map((n) => (
@@ -222,15 +232,27 @@ export function RestaurantMenuPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setExpandedDishId(expanded ? null : dish.id)}
-                      aria-expanded={expanded}
-                    >
-                      {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                      <span>Details</span>
-                    </button>
+                    <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={mutating || !dish.isAvailable || !restaurant?.isOpen}
+                        onClick={() => void addItem({ dishId: dish.id, quantity: 1 })}
+                        data-testid={`add-to-cart-${dish.id}`}
+                      >
+                        <Plus size={14} />
+                        <span>Add</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setExpandedDishId(expanded ? null : dish.id)}
+                        aria-expanded={expanded}
+                      >
+                        {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        <span>Details</span>
+                      </button>
+                    </div>
                   </div>
 
                   {expanded && (
@@ -251,7 +273,7 @@ export function RestaurantMenuPage() {
                         {dish.travelTimeMinutes} min travel = {dish.estimatedDeliveryMinutes} min
                       </p>
                       <p className="muted" style={{ margin: 0 }}>
-                        Cart &amp; ordering actions will be enabled in Phase 5.
+                        Authoritative pricing and guardrails are enforced on add.
                       </p>
                     </div>
                   )}

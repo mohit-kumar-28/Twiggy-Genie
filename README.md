@@ -61,9 +61,16 @@ Authorization: Bearer <token>
 
 ## Documentation
 
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Monorepo & system architecture overview
 - [docs/dataset.md](docs/dataset.md) — Dataset inspection, field mappings, and prompt-injection notes
 - [docs/database.md](docs/database.md) — Relational schema, ER diagram, indexes, and constraints
 - [docs/authentication.md](docs/authentication.md) — Sessions, Argon2id, bearer tokens, profiles, and addresses
 - [docs/discovery.md](docs/discovery.md) — Restaurant discovery, menu browsing, eligibility, and ranking
 - [docs/delivery-eta.md](docs/delivery-eta.md) — Haversine distance, `DELIVERY_SPEED_KMPH=20` ETA, and IST/overnight hours
+- [docs/cart.md](docs/cart.md) — Single-restaurant cart, guardrails, and concurrency controls
+- [docs/pricing.md](docs/pricing.md) — Integer-paise authoritative pricing and budget policy
+- [docs/checkout.md](docs/checkout.md) — Order preview, placement, history, and error codes
+- [docs/confirmation-security.md](docs/confirmation-security.md) — Confirmation binding, expiration, and high-value consent
+- [docs/order-lifecycle.md](docs/order-lifecycle.md) — Order state machine, simulator timing, concurrency, and restart recovery
+- [docs/realtime-tracking.md](docs/realtime-tracking.md) — Tracking/cancel APIs, SSE streaming, `Last-Event-ID`, and polling fallback
 - [PROGRESS.md](PROGRESS.md) — Milestones M1–M6, guardrails G1–G3, and phase status

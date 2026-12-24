@@ -19,17 +19,25 @@ export interface ApiErrorBody {
   error: {
     code: string;
     message: string;
+    details?: Record<string, unknown>;
   };
 }
 
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
+  public readonly details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -72,7 +80,8 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiClientError(
       response.status,
       errBody?.error?.code ?? "REQUEST_FAILED",
-      errBody?.error?.message ?? "Request failed."
+      errBody?.error?.message ?? "Request failed.",
+      errBody?.error?.details
     );
   }
   return body.data;
@@ -347,6 +356,126 @@ export const discoveryApi = {
   getFilters(city?: string) {
     return requestJson<DiscoveryFiltersMetadata>(
       `/api/discovery/filters${buildQueryString({ city })}`
+    );
+  }
+};
+
+import type {
+  AddCartItemRequest,
+  CartView,
+  SubstituteCartItemRequest
+} from "@twiggy-genie/shared";
+
+export const cartApi = {
+  getCart() {
+    return requestJson<{ cart: CartView }>("/api/cart");
+  },
+
+  addItem(payload: AddCartItemRequest) {
+    return requestJson<{ cart: CartView }>("/api/cart/items", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  updateItem(itemId: string, quantity: number) {
+    return requestJson<{ cart: CartView }>(`/api/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ quantity })
+    });
+  },
+
+  removeItem(itemId: string) {
+    return requestJson<{ cart: CartView }>(`/api/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "DELETE"
+    });
+  },
+
+  clearCart() {
+    return requestJson<{ cart: CartView }>("/api/cart", {
+      method: "DELETE"
+    });
+  },
+
+  substituteItem(payload: SubstituteCartItemRequest) {
+    return requestJson<{ cart: CartView }>("/api/cart/substitute", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+};
+
+import type {
+  OrderDetailView,
+  OrderPreviewRequest,
+  OrderPreviewResponse,
+  OrderSummaryView,
+  PlaceOrderRequest
+} from "@twiggy-genie/shared";
+
+export const ordersApi = {
+  preview(payload: OrderPreviewRequest = {}) {
+    return requestJson<OrderPreviewResponse>("/api/orders/preview", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  place(payload: PlaceOrderRequest) {
+    return requestJson<OrderDetailView>("/api/orders", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  list(params: { status?: string; page?: number; limit?: number } = {}) {
+    return requestJson<{
+      orders: OrderSummaryView[];
+      pagination: PaginationMeta;
+    }>(`/api/orders${buildQueryString(params)}`);
+  },
+
+  getById(orderId: string) {
+    return requestJson<{ order: OrderDetailView }>(
+      `/api/orders/${encodeURIComponent(orderId)}`
+    );
+  }
+};
+
+import type { OrderTrackingView } from "@twiggy-genie/shared";
+
+export interface ActiveOrderSummary extends OrderSummaryView {
+  remainingSeconds: number;
+  progressPercentage: number;
+  canCancel: boolean;
+}
+
+export const trackingApi = {
+  listWithScope(params: {
+    scope?: "all" | "active" | "delivered" | "cancelled";
+    status?: string;
+    page?: number;
+    limit?: number;
+  } = {}) {
+    return requestJson<{
+      orders: ActiveOrderSummary[];
+      pagination: PaginationMeta;
+    }>(`/api/orders${buildQueryString(params)}`);
+  },
+
+  track(orderId: string) {
+    return requestJson<OrderTrackingView>(
+      `/api/orders/${encodeURIComponent(orderId)}/track`
+    );
+  },
+
+  cancel(orderId: string, reason: string) {
+    return requestJson<OrderTrackingView>(
+      `/api/orders/${encodeURIComponent(orderId)}/cancel`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason })
+      }
     );
   }
 };

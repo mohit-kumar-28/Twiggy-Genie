@@ -17,7 +17,8 @@ export function errorHandler(
       success: false,
       error: {
         code: err.code,
-        message: err.message
+        message: err.message,
+        ...(err.details ? { details: err.details } : {})
       }
     });
     return;

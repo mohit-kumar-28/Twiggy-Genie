@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -13,10 +14,13 @@ import { SIX_CITIES, type City } from "@twiggy-genie/shared";
 import { FilterDrawer, type DiscoveryFilterState } from "../components/FilterDrawer";
 import { RestaurantCard } from "../components/RestaurantCard";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
 import {
   api,
   ApiClientError,
   discoveryApi,
+  trackingApi,
+  type ActiveOrderSummary,
   type AddressRecord,
   type DiscoveryFiltersMetadata,
   type RecommendationSection,
@@ -40,6 +44,7 @@ const INITIAL_FILTERS: DiscoveryFilterState = {
 
 export function DiscoverPage() {
   const { auth } = useAuth();
+  const { addItem, mutating } = useCart();
   const navigate = useNavigate();
 
   const [city, setCity] = useState<City>(auth?.profile.city ?? "Bengaluru");
@@ -50,6 +55,7 @@ export function DiscoverPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [metadata, setMetadata] = useState<DiscoveryFiltersMetadata | null>(null);
+  const [activeOrders, setActiveOrders] = useState<ActiveOrderSummary[]>([]);
   const [recommendations, setRecommendations] = useState<RecommendationSection[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantSummaryView[]>([]);
   const [totalRestaurants, setTotalRestaurants] = useState(0);
@@ -74,6 +80,10 @@ export function DiscoverPage() {
       .catch(() => {
         setAddresses([]);
       });
+    trackingApi
+      .listWithScope({ scope: "active", limit: 5 })
+      .then((res) => setActiveOrders(res.orders))
+      .catch(() => setActiveOrders([]));
   }, []);
 
   const loadDiscovery = useCallback(async () => {
@@ -143,7 +153,7 @@ export function DiscoverPage() {
   if (!auth) return null;
 
   return (
-    <div style={{ display: "grid", gap: "1.75rem" }}>
+    <div style={{ display: "grid", gap: "1.75rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
       <section className="discover-hero">
         <div className="discover-top">
           <div>
@@ -237,6 +247,31 @@ export function DiscoverPage() {
           </button>
         </form>
       </section>
+
+      {activeOrders.length > 0 && (
+        <section data-testid="active-orders-section">
+          <h2 className="section-title">Active Orders ({activeOrders.length})</h2>
+          <div className="rec-strip">
+            {activeOrders.map((ord) => (
+              <div key={ord.orderId} className="rec-card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                  <strong>{ord.restaurant.name}</strong>
+                  <span className="badge-default">{ord.status}</span>
+                </div>
+                <p className="muted" style={{ margin: "0.2rem 0" }}>
+                  {ord.progressPercentage}% · ~{Math.ceil(ord.remainingSeconds / 60)}m remaining
+                </p>
+                <Link
+                  to={`/orders/${encodeURIComponent(ord.orderId)}/track`}
+                  className="btn btn-primary btn-sm"
+                >
+                  Track Order
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {metadata && metadata.cuisines.length > 0 && (
         <section>
@@ -359,34 +394,43 @@ export function DiscoverPage() {
       </section>
 
       {recommendations.length > 0 && activeFilterCount === 0 && (
-        <section style={{ display: "grid", gap: "1.25rem" }}>
+        <section style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
           {recommendations.slice(0, 3).map((section) => (
-            <div key={section.id}>
+            <div key={section.id} style={{ minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.65rem" }}>
                 <Sparkles size={16} color="#ff6b35" />
                 <h2 className="section-title" style={{ margin: 0 }}>{section.title}</h2>
               </div>
               <div className="rec-strip">
                 {section.items.map((item) => (
-                  <Link
-                    key={item.dish.id}
-                    to={`/restaurants/${encodeURIComponent(item.restaurant.id)}`}
-                    className="rec-card"
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
-                      <strong>{item.dish.name}</strong>
-                      <span style={{ fontWeight: 700, color: "#ff6b35" }}>₹{item.dish.price}</span>
-                    </div>
-                    <p className="muted" style={{ margin: "0.2rem 0" }}>
-                      {item.restaurant.name} · {item.restaurant.cuisine}
-                    </p>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.8rem" }}>
+                  <div key={item.dish.id} className="rec-card">
+                    <Link
+                      to={`/restaurants/${encodeURIComponent(item.restaurant.id)}`}
+                      style={{ color: "inherit", textDecoration: "none" }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                        <strong>{item.dish.name}</strong>
+                        <span style={{ fontWeight: 700, color: "#ff6b35" }}>₹{item.dish.price}</span>
+                      </div>
+                      <p className="muted" style={{ margin: "0.2rem 0" }}>
+                        {item.restaurant.name} · {item.restaurant.cuisine}
+                      </p>
+                    </Link>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem", fontSize: "0.8rem" }}>
                       <span className="muted">
                         <Clock size={12} style={{ verticalAlign: "middle" }} /> {item.dish.estimatedDeliveryMinutes} min
                       </span>
-                      <span className="tag-soft">{item.reason}</span>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={mutating || !item.dish.isAvailable || !item.restaurant.isOpen}
+                        onClick={() => void addItem({ dishId: item.dish.id, quantity: 1 })}
+                      >
+                        <Plus size={13} />
+                        <span>Add</span>
+                      </button>
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
             </div>
