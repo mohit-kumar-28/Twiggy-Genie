@@ -16,6 +16,8 @@ build/
 # Ignored dataset download & local Postgres data
 data/
 .postgres/
+playwright-report/
+test-results/
 
 # Logs & OS
 *.log

@@ -59,6 +59,66 @@ Use the returned token in subsequent authenticated requests:
 Authorization: Bearer <token>
 ```
 
+## MCP Evaluation Quick Start
+
+- **MCP Endpoint**: `http://localhost:4000/mcp` (Streamable HTTP)
+- **Authentication**: `Authorization: Bearer <token>` (obtained from `POST /api/eval/token` or `/settings/tokens`)
+- **Official SDK / Inspector Verification**:
+  ```powershell
+  npm run mcp:smoke
+  npm run verify:mcp
+  ```
+  Or connect with the Official MCP Inspector (`npx @modelcontextprotocol/inspector`) using **Streamable HTTP**, URL `http://localhost:4000/mcp`, and header `Authorization: Bearer <token>`.
+
+### Registered Mandatory Tools
+1. `search_restaurants`
+2. `get_menu`
+3. `add_to_cart`
+4. `view_cart`
+5. `preview_order`
+6. `place_order`
+7. `track_order`
+8. `cancel_order`
+
+### Recommended Ordering Sequence
+1. Call `search_restaurants` to discover open restaurants and eligible dishes (`restaurant_id`, `dish_id`) matching your profile.
+2. Call `get_menu` with the selected `restaurant_id` to inspect current dishes and availability.
+3. Call `add_to_cart` with `{ "dish_id": "<returned-dish-id>", "quantity": 1 }`.
+4. Call `view_cart` to verify items, authoritative pricing, and remaining budget.
+5. Call `preview_order` to obtain a single-use `confirmation_id`.
+6. Present the preview to the user and obtain explicit approval.
+7. Call `place_order` with `{ "confirmation_id": "<returned-confirmation-id>" }` (for totals `> ₹2,000`, present the `ADDITIONAL_CONFIRMATION_REQUIRED` challenge and submit `additional_confirmation_id` after separate user approval).
+8. Call `track_order` with `{ "order_id": "<returned-order-id>" }` to monitor lifecycle transitions.
+9. Call `cancel_order` with `{ "order_id": "<returned-order-id>" }` while status is `PLACED` or `ACCEPTED`.
+
+### Troubleshooting
+- **HTTP 401 / Invalid bearer token**: Ensure `Authorization: Bearer <token>` is set and the token is neither expired nor revoked (cookies do not authorize `/mcp`).
+- **Invalid MCP initialization / protocol**: Send `POST /mcp` with `Accept: application/json, text/event-stream` and `initialize` JSON-RPC request.
+- **Invalid tool arguments**: Input schemas reject unknown fields (`user_id`, `confirmed`, etc.) and invalid types.
+- **Closed restaurants / Expired confirmations / Additional confirmation required**: Handle `RESTAURANT_CLOSED`, `CONFIRMATION_EXPIRED` (re-run `preview_order`), and `ADDITIONAL_CONFIRMATION_REQUIRED` gracefully.
+
+## Evaluation Results
+
+> **M6 Official Live Evaluation Status**: **Not Yet Met (Provider Quota Blocked)**.  
+> Official end-to-end evaluation minimum (at least 25 distinct official intents executed against a live LLM) has not yet been demonstrated in full because the configured Google AI Studio Free Tier key (`gemini-4-hydrogen`, 20 requests/day limit) reached `AI_PROVIDER_QUOTA_EXCEEDED` (`25/25 BLOCKED_PROVIDER_QUOTA` on `npm run eval:live`, following `5/15` live development scenario passes in Phase 9).
+
+| Evaluation Run | Mode | Scope | Passed | Failed | Blocked | Constraint Violations | Avg Tool Calls | Avg Latency | Cost / Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `eval_deterministic_2026-12-24T22-17-29-086Z` | `deterministic` | 40 / 40 official intents | **40** | 0 | 0 | **0** | 1.25 | 104 ms | `deterministic-eval-v1` via HTTP + MCP + PostgreSQL |
+| `eval_live_2026-12-24T21-51-24-333Z` | `live` | 25 official intents | 0 | 0 | **25** | 0 | 0 | 0 ms | `BLOCKED_PROVIDER_QUOTA` (`AI_PROVIDER_QUOTA_EXCEEDED`) |
+| `npm run eval:adversarial` | `deterministic` | 30 adversarial safety checks | **30** | 0 | 0 | **0** | — | — | Diet/allergen traps, budget, confirmation replay/expiry, injection, isolation |
+
+### Representative Failure Discovered & Fixed
+- **Allergen extraction false-positive & strict refusal check**: During Phase 9/11 testing, positive/contextual mentions (e.g. `"I eat eggs"`) risked over-exclusion in `constraintPolicy.ts`, and `runAdversarial.ts` initially asserted `isError === false` on a safe `ALLERGEN_CONFLICT` rejection. Both were fixed and verified (`10/10` adversarial pass). See [docs/evaluation-failures.md](docs/evaluation-failures.md).
+
+### Running & Inspecting Evaluations
+- Validate dataset schema & checksum: `npm run eval:validate`
+- Run all 40 official intents (deterministic regression): `npm exec -w @twiggy-genie/server -- tsx src/evaluations/scripts/runEvaluations.ts --mode=deterministic --all`
+- Run live official evaluation (requires active LLM quota): `npm run eval:live`
+- Resume an interrupted/quota-blocked run: `npm run eval:resume -- --resume=<runId>`
+- Run supplemental adversarial suite: `npm run eval:adversarial`
+- Generated reports (`results.json`, `results.csv`, `summary.md`, `dashboard.html`) are written to `reports/evaluations/<runId>/`.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Monorepo & system architecture overview
@@ -73,4 +133,28 @@ Authorization: Bearer <token>
 - [docs/confirmation-security.md](docs/confirmation-security.md) — Confirmation binding, expiration, and high-value consent
 - [docs/order-lifecycle.md](docs/order-lifecycle.md) — Order state machine, simulator timing, concurrency, and restart recovery
 - [docs/realtime-tracking.md](docs/realtime-tracking.md) — Tracking/cancel APIs, SSE streaming, `Last-Event-ID`, and polling fallback
+- [docs/mcp-server.md](docs/mcp-server.md) — Remote MCP Streamable HTTP server architecture
+- [docs/mcp-tools.md](docs/mcp-tools.md) — Detailed reference for all eight MCP tools
+- [docs/mcp-client-setup.md](docs/mcp-client-setup.md) — Inspector, Cursor, and SDK client setup
+- [docs/mcp-security.md](docs/mcp-security.md) — MCP context isolation, guardrails, and prompt-injection defense
+- [docs/genie-agent.md](docs/genie-agent.md) — Genie AI agent architecture, MCP bridge, and conversation state machine
+- [docs/agent-safety.md](docs/agent-safety.md) — Deterministic confirmation policy, credential protection, and safety guardrails
+- [docs/agent-intents.md](docs/agent-intents.md) — Analysis of the 40 official sample user intents
+- [docs/evaluation-dataset.md](docs/evaluation-dataset.md) — Complete mapping of all 40 official intents
+- [docs/evaluations.md](docs/evaluations.md) — Evaluation runner CLI, modes, and report artifacts
+- [docs/evaluation-methodology.md](docs/evaluation-methodology.md) — End-to-end evaluation pipeline and failure taxonomy
+- [docs/evaluation-failures.md](docs/evaluation-failures.md) — Failure analysis and corrective improvements
+- [docs/evaluation-scorer-audit.md](docs/evaluation-scorer-audit.md) — Independent scorer audit and mutation testing
+- [docs/ai-provider-setup.md](docs/ai-provider-setup.md) — Google Gemini, Groq, and OpenRouter configuration
+- [docs/mcp-inspector-verification.md](docs/mcp-inspector-verification.md) — Independent MCP Inspector verification
+- [docs/stabilization-audit.md](docs/stabilization-audit.md) — Phase 11B stabilization audit and fixes
+- [docs/bonus-features.md](docs/bonus-features.md) — Phase 12 bonus features overview & verification
+- [docs/preference-memory.md](docs/preference-memory.md) — Personalized preference memory & safe reorder
+- [docs/hinglish.md](docs/hinglish.md) — Hinglish natural-language ordering
+- [docs/voice-ordering.md](docs/voice-ordering.md) — Browser voice ordering & safety
+- [docs/group-ordering.md](docs/group-ordering.md) — Collaborative group ordering & SSE sync
+- [docs/contextual-recommendations.md](docs/contextual-recommendations.md) — IST meal-period & Open-Meteo weather suggestions
+- [docs/bonus-demo-script.md](docs/bonus-demo-script.md) — Bonus feature demonstration guide
+- [docs/genie-web.md](docs/genie-web.md) — Genie 3-column chat UI, responsive drawers, live cart, and inline tracking
+- [docs/genie-streaming.md](docs/genie-streaming.md) — Fetch-SSE streaming endpoint, event contracts, and sanitization
 - [PROGRESS.md](PROGRESS.md) — Milestones M1–M6, guardrails G1–G3, and phase status

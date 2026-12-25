@@ -8,11 +8,14 @@ import { AppError } from "../utils/errors.js";
  */
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
   if (err instanceof AppError) {
+    if (err.statusCode === 401 && req.path.startsWith("/mcp")) {
+      res.setHeader("WWW-Authenticate", 'Bearer realm="twiggy-genie-mcp"');
+    }
     res.status(err.statusCode).json({
       success: false,
       error: {
@@ -49,6 +52,23 @@ export function errorHandler(
       error: {
         code: "CONFLICT",
         message: "A conflicting record already exists."
+      }
+    });
+    return;
+  }
+
+  // Handle oversized JSON bodies from express.json().
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    ((err as { status?: number }).status === 413 ||
+      (err as { type?: string }).type === "entity.too.large")
+  ) {
+    res.status(413).json({
+      success: false,
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Request payload exceeds maximum allowed size."
       }
     });
     return;

@@ -1,0 +1,159 @@
+{
+  "generatedAt": "2026-12-25T17:36:51.066Z",
+  "mode": "deterministic",
+  "totalScenarios": 15,
+  "passedScenarios": 15,
+  "failedScenarios": 0,
+  "rows": [
+    {
+      "id": 1,
+      "name": "Streaming Conversation & Ordering Flow",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 9,
+      "eventCount": 53,
+      "latencyMs": 903,
+      "detail": "Placed cmy39vtfu0010fei0i9gwu15s, progressed to ACCEPTED, then cancelled via chat"
+    },
+    {
+      "id": 2,
+      "name": "High-Value Two-Step Approval & Quota Error Handling",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 5,
+      "eventCount": 0,
+      "latencyMs": 205,
+      "detail": "Verified 2-step > ₹2,000 approval and AI_PROVIDER_QUOTA_EXCEEDED handling"
+    },
+    {
+      "id": 3,
+      "name": "Conversation creation & message persistence",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 0,
+      "eventCount": 0,
+      "latencyMs": 21,
+      "detail": "Persisted 2 messages"
+    },
+    {
+      "id": 4,
+      "name": "Veg discovery with combined constraints",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 1,
+      "eventCount": 0,
+      "latencyMs": 62,
+      "detail": "Searched veg dishes under ₹300 without peanuts"
+    },
+    {
+      "id": 5,
+      "name": "Select second displayed recommendation",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 3,
+      "eventCount": 0,
+      "latencyMs": 143,
+      "detail": "Added 2nd recommendation to cart"
+    },
+    {
+      "id": 6,
+      "name": "Multi-turn quantity update ('Make it two')",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 4,
+      "eventCount": 0,
+      "latencyMs": 136,
+      "detail": "Quantity updated to 2"
+    },
+    {
+      "id": 7,
+      "name": "Budget trap rejection preserves empty cart",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 2,
+      "eventCount": 0,
+      "latencyMs": 72,
+      "detail": "Cart remained empty under ₹300 budget trap"
+    },
+    {
+      "id": 8,
+      "name": "Allergen rejection (peanut exclusion)",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 1,
+      "eventCount": 0,
+      "latencyMs": 54,
+      "detail": "Filtered peanut-containing dishes"
+    },
+    {
+      "id": 9,
+      "name": "Less-spicy atomic substitution",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 3,
+      "eventCount": 0,
+      "latencyMs": 130,
+      "detail": "Substituted item atomically"
+    },
+    {
+      "id": 10,
+      "name": "Mandatory order preview before placement",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 3,
+      "eventCount": 0,
+      "latencyMs": 129,
+      "detail": "Previewed without premature order"
+    },
+    {
+      "id": 11,
+      "name": "Explicit order approval places single order",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 3,
+      "eventCount": 0,
+      "latencyMs": 193,
+      "detail": "Single order placed after approval"
+    },
+    {
+      "id": 12,
+      "name": "Live tracking progression inside chat",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 1,
+      "eventCount": 0,
+      "latencyMs": 229,
+      "detail": "Order progressed to DELIVERED"
+    },
+    {
+      "id": 13,
+      "name": "Eligible cancellation via chat",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 2,
+      "eventCount": 0,
+      "latencyMs": 283,
+      "detail": "Cancelled eligible order"
+    },
+    {
+      "id": 14,
+      "name": "Conversation switching & isolation",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 1,
+      "eventCount": 0,
+      "latencyMs": 95,
+      "detail": "Isolated multi-conversation histories"
+    },
+    {
+      "id": 15,
+      "name": "Conversation restoration after refresh",
+      "status": "passed",
+      "mode": "deterministic",
+      "mcpCalls": 1,
+      "eventCount": 0,
+      "latencyMs": 71,
+      "detail": "Restored conversation messages from PostgreSQL"
+    }
+  ]
+}

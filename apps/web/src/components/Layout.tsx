@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Compass, KeyRound, LogOut, MapPin, Receipt, Search, ShoppingBag, User, UtensilsCrossed } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Compass, Heart, KeyRound, LogOut, MapPin, Receipt, Search, ShoppingBag, Sparkles, User, Users, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { api } from "../lib/api";
@@ -12,6 +12,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const { auth, logout } = useAuth();
   const { itemCount, openDrawer } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isGenieRoute = location.pathname.startsWith("/genie");
   const [healthStatus, setHealthStatus] = useState<"ok" | "degraded" | "error">("ok");
 
   useEffect(() => {
@@ -48,9 +50,21 @@ export function Layout({ children }: { children: ReactNode }) {
           <nav className="nav-links" aria-label="Main navigation">
             {auth ? (
               <>
+                <NavLink to="/genie" className="nav-link nav-link-genie" data-testid="nav-ask-genie">
+                  <Sparkles size={15} />
+                  <span>Ask Genie</span>
+                </NavLink>
                 <NavLink to="/discover" className="nav-link">
                   <Compass size={16} />
                   <span>Discover</span>
+                </NavLink>
+                <NavLink to="/groups" className="nav-link">
+                  <Users size={16} />
+                  <span>Groups</span>
+                </NavLink>
+                <NavLink to="/preferences" className="nav-link">
+                  <Heart size={16} />
+                  <span>Preferences</span>
                 </NavLink>
                 <NavLink to="/search" className="nav-link">
                   <Search size={16} />
@@ -109,7 +123,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="container">{children}</main>
+      <main className={isGenieRoute ? "genie-main-container" : "container"}>{children}</main>
       <OrderNotifications />
       <CartDrawer />
       <RestaurantConflictDialog />

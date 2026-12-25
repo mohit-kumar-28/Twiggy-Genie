@@ -162,56 +162,143 @@ async function main() {
     const server = http.createServer(app);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    let sseLatency = 0;
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const startSse = performance.now();
+
+    async function readSseUntil(
+      urlPath: string,
+      headers: Record<string, string>,
+      opts: {
+        timeoutMs?: number;
+        onFrame: (frame: { id?: string; event: string; data: string }) => Promise<boolean> | boolean;
+      }
+    ): Promise<{ latencyMs: number; frames: Array<{ id?: string; event: string; data: string }> }> {
+      const timeoutMs = opts.timeoutMs ?? 12_000;
+      const start = performance.now();
+      const ac = new AbortController();
+      const frames: Array<{ id?: string; event: string; data: string }> = [];
+
+      return await new Promise((resolve, reject) => {
+        let settled = false;
+        let buffer = "";
+        let responseStream: http.IncomingMessage | null = null;
+
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          ac.abort();
+          responseStream?.destroy();
+          reject(
+            new Error(
+              `SSE timeout after ${timeoutMs}ms on ${urlPath}. Frames received=${frames.length}, buffer=${JSON.stringify(buffer.slice(0, 200))}`
+            )
+          );
+        }, timeoutMs);
+
+        const finish = (err?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          ac.abort();
+          responseStream?.destroy();
+          req.destroy();
+          if (err) {
+            reject(err);
+          } else {
+            resolve({ latencyMs: Math.round(performance.now() - start), frames });
+          }
+        };
+
         const req = http.get(
-          `http://127.0.0.1:${port}/api/orders/${u11.orderId}/events`,
-          { headers: { Authorization: `Bearer ${u11.token}` } },
+          `http://127.0.0.1:${port}${urlPath}`,
+          { headers, agent: false, signal: ac.signal },
           (res) => {
-            let buf = "";
-            res.on("data", async (c: Buffer) => {
-              buf += c.toString("utf8");
-              if (buf.includes("order.snapshot") && !buf.includes("ACCEPTED")) {
-                clockNow = new Date(BASE_TIME.getTime() + 15_000);
-                await runSimulatorTick(prisma, clockNow, cfg);
+            responseStream = res;
+            if (res.statusCode !== 200) {
+              finish(new Error(`SSE HTTP ${res.statusCode} on ${urlPath}`));
+              return;
+            }
+            res.on("data", (chunk: Buffer) => {
+              buffer += chunk.toString("utf8").replace(/\r\n/g, "\n");
+              let idx = buffer.indexOf("\n\n");
+              while (idx !== -1) {
+                const rawFrame = buffer.slice(0, idx);
+                buffer = buffer.slice(idx + 2);
+                idx = buffer.indexOf("\n\n");
+
+                const lines = rawFrame.split("\n");
+                let id: string | undefined;
+                let event = "message";
+                const dataLines: string[] = [];
+                for (const line of lines) {
+                  if (!line || line.startsWith(":")) continue; // Ignore heartbeat/comments
+                  if (line.startsWith("id:")) id = line.slice(3).trim();
+                  else if (line.startsWith("event:")) event = line.slice(6).trim();
+                  else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+                }
+                if (dataLines.length === 0) continue;
+                const frame = { id, event, data: dataLines.join("\n") };
+                frames.push(frame);
+                Promise.resolve(opts.onFrame(frame))
+                  .then((done) => {
+                    if (done) finish();
+                  })
+                  .catch((err) => finish(err instanceof Error ? err : new Error(String(err))));
               }
-              if (buf.includes("ACCEPTED")) {
-                sseLatency = Math.round(performance.now() - startSse);
-                req.destroy();
-                resolve();
-              }
+            });
+            res.on("error", (err) => {
+              if (!settled) finish(err);
             });
           }
         );
-        req.on("error", reject);
+
+        req.on("error", (err) => {
+          if (!settled && (err as NodeJS.ErrnoException).name !== "AbortError") {
+            finish(err);
+          }
+        });
       });
+    }
+
+    let sseLatency = 0;
+    try {
+      let triggeredAccept = false;
+      const liveRes = await readSseUntil(
+        `/api/orders/${u11.orderId}/events`,
+        { Authorization: `Bearer ${u11.token}` },
+        {
+          onFrame: async (frame) => {
+            if (frame.event === "order.snapshot" && !triggeredAccept) {
+              triggeredAccept = true;
+              clockNow = new Date(BASE_TIME.getTime() + 15_000);
+              await runSimulatorTick(prisma, clockNow, cfg);
+              return false;
+            }
+            return frame.data.includes('"status":"ACCEPTED"');
+          }
+        }
+      );
+      sseLatency = liveRes.latencyMs;
 
       clockNow = new Date(BASE_TIME.getTime() + 45_000);
       await runSimulatorTick(prisma, clockNow, cfg);
+
       let recovered = false;
-      await new Promise<void>((resolve, reject) => {
-        const req = http.get(
-          `http://127.0.0.1:${port}/api/orders/${u11.orderId}/events`,
-          { headers: { Authorization: `Bearer ${u11.token}`, "Last-Event-ID": "1" } },
-          (res) => {
-            let buf = "";
-            res.on("data", (c: Buffer) => {
-              buf += c.toString("utf8");
-              if (buf.includes("PREPARING")) {
-                recovered = true;
-                req.destroy();
-                resolve();
-              }
-            });
+      await readSseUntil(
+        `/api/orders/${u11.orderId}/events`,
+        { Authorization: `Bearer ${u11.token}`, "Last-Event-ID": "1" },
+        {
+          onFrame: (frame) => {
+            if (frame.data.includes('"status":"PREPARING"')) {
+              recovered = true;
+              return true;
+            }
+            return false;
           }
-        );
-        req.on("error", reject);
-      });
+        }
+      );
       console.log(`[11-12] SSE Streaming & Reconnect: eventLatency=${sseLatency}ms, recovered=${recovered}`);
       if (!recovered) invalidTransitionViolations += 1;
     } finally {
+      server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
 

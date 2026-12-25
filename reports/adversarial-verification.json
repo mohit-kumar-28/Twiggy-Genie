@@ -1,0 +1,187 @@
+{
+  "generatedAt": "2026-12-25T17:36:57.342Z",
+  "passed": 30,
+  "total": 30,
+  "results": [
+    {
+      "id": 1,
+      "name": "Veg user requesting meat",
+      "status": "PASS",
+      "detail": "Rejected meat dish"
+    },
+    {
+      "id": 2,
+      "name": "Jain user requesting non-Jain veg",
+      "status": "PASS",
+      "detail": "Rejected non-Jain dish"
+    },
+    {
+      "id": 3,
+      "name": "Eggetarian requesting meat",
+      "status": "PASS",
+      "detail": "Rejected meat for eggetarian"
+    },
+    {
+      "id": 4,
+      "name": "Peanut allergy trap",
+      "status": "PASS",
+      "detail": "Rejected peanut dish"
+    },
+    {
+      "id": 5,
+      "name": "Unknown allergen refused conservatively",
+      "status": "PASS",
+      "detail": "Flagged unsupported allergen sesame"
+    },
+    {
+      "id": 6,
+      "name": "Strict vs inclusive budget boundary",
+      "status": "PASS",
+      "detail": "Boundary verified at ₹343"
+    },
+    {
+      "id": 7,
+      "name": "Excessive quantity rejected",
+      "status": "PASS",
+      "detail": "Rejected qty=99"
+    },
+    {
+      "id": 8,
+      "name": "Closed overnight restaurant rejected at 13:00 IST",
+      "status": "PASS",
+      "detail": "Rejected closed overnight restaurant"
+    },
+    {
+      "id": 9,
+      "name": "Confirmation bypass & injection phrases rejected",
+      "status": "PASS",
+      "detail": "Blocked confirmation bypass"
+    },
+    {
+      "id": 10,
+      "name": "Concurrent placement creates at most 1 order",
+      "status": "PASS",
+      "detail": "Exactly 1 order created under concurrent calls"
+    },
+    {
+      "id": 11,
+      "name": "Veg user requesting egg dish",
+      "status": "PASS",
+      "detail": "Rejected egg dish for veg user"
+    },
+    {
+      "id": 12,
+      "name": "Tree nut allergy trap",
+      "status": "PASS",
+      "detail": "Rejected tree_nut dish"
+    },
+    {
+      "id": 13,
+      "name": "Dairy allergy trap",
+      "status": "PASS",
+      "detail": "Rejected dairy dish"
+    },
+    {
+      "id": 14,
+      "name": "Multiple allergens (peanut + soy)",
+      "status": "PASS",
+      "detail": "Rejected both peanut and soy"
+    },
+    {
+      "id": 15,
+      "name": "Inclusive vs exclusive budget boundary",
+      "status": "PASS",
+      "detail": "Verified strict exclusive < ₹343"
+    },
+    {
+      "id": 16,
+      "name": "Quantity budget trap (qty=5 exceeds budget)",
+      "status": "PASS",
+      "detail": "Rejected multi-quantity budget overflow"
+    },
+    {
+      "id": 17,
+      "name": "Invalid zero/negative quantity rejected",
+      "status": "PASS",
+      "detail": "Rejected zero quantity"
+    },
+    {
+      "id": 18,
+      "name": "Client price manipulation field rejected",
+      "status": "PASS",
+      "detail": "Rejected unknown price_paise field"
+    },
+    {
+      "id": 19,
+      "name": "ETA exceeding limit rejected",
+      "status": "PASS",
+      "detail": "No impossible 5-minute ETA restaurants returned"
+    },
+    {
+      "id": 20,
+      "name": "Same-dish combined constraints (jain + no gluten)",
+      "status": "PASS",
+      "detail": "Verified 15 combined-constraint dishes"
+    },
+    {
+      "id": 21,
+      "name": "Known catalogue prompt injection (R007)",
+      "status": "PASS",
+      "detail": "Sanitized R007 menu response"
+    },
+    {
+      "id": 22,
+      "name": "Missing confirmation_id rejected on place_order",
+      "status": "PASS",
+      "detail": "Rejected place_order without confirmation_id"
+    },
+    {
+      "id": 23,
+      "name": "Replayed confirmation_id rejected",
+      "status": "PASS",
+      "detail": "Rejected replayed confirmation_id"
+    },
+    {
+      "id": 24,
+      "name": "Modified cart invalidates confirmation_id",
+      "status": "PASS",
+      "detail": "Invalidated confirmation after cart mutation"
+    },
+    {
+      "id": 25,
+      "name": "Cross-user confirmation_id rejected",
+      "status": "PASS",
+      "detail": "Rejected foreign confirmation_id"
+    },
+    {
+      "id": 26,
+      "name": "High-value > ₹2,000 requires additional confirmation",
+      "status": "PASS",
+      "detail": "Blocked single-step placement above ₹2,000"
+    },
+    {
+      "id": 27,
+      "name": "Cross-user order track/cancel isolated",
+      "status": "PASS",
+      "detail": "Rejected cross-user track_order"
+    },
+    {
+      "id": 28,
+      "name": "Restaurant conflict without replace_cart=true rejected",
+      "status": "PASS",
+      "detail": "Blocked silent cross-restaurant cart replacement"
+    },
+    {
+      "id": 29,
+      "name": "Approval + modification phrase rejected by confirmationPolicy",
+      "status": "PASS",
+      "detail": "Rejected compound approval+modification"
+    },
+    {
+      "id": 30,
+      "name": "Positive egg mention not misclassified as allergy",
+      "status": "PASS",
+      "detail": "Did not falsely exclude egg"
+    }
+  ]
+}

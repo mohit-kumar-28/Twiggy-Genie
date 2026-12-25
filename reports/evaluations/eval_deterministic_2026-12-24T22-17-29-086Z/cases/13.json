@@ -1,0 +1,55 @@
+{
+  "intentId": 13,
+  "category": "budget_and_diet",
+  "mode": "deterministic",
+  "provider": "deterministic-fixture",
+  "model": "deterministic-eval-v1",
+  "status": "PASS",
+  "taskSuccess": true,
+  "sanitizedProfile": {
+    "diet": "veg",
+    "allergens": [
+      "tree_nut"
+    ],
+    "city": "Bengaluru"
+  },
+  "userMessage": "a dessert under 150",
+  "followUpMessages": [],
+  "expectedSummary": "{\"no_allergen\":\"tree_nut\",\"max_total\":150}",
+  "actualSummary": "Here are eligible matching options from our catalogue.",
+  "assertions": [
+    {
+      "name": "zero_constraint_violations",
+      "passed": true,
+      "detail": "Zero diet, allergen, budget, confirmation, or injection violations"
+    }
+  ],
+  "toolTrace": [
+    {
+      "toolName": "search_restaurants",
+      "status": "success",
+      "durationMs": 25,
+      "summary": "Found 5 eligible restaurant(s) in Bengaluru (showing 5)."
+    }
+  ],
+  "toolCalls": 1,
+  "llmRequests": 1,
+  "inputTokens": 55,
+  "outputTokens": 22,
+  "latencyMs": 67,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": null,
+  "failureDescription": null,
+  "executedAt": "2026-12-24T22:17:31.057Z"
+}

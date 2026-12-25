@@ -1,0 +1,72 @@
+{
+  "intentId": 15,
+  "category": "quantity_and_confirmation",
+  "mode": "deterministic",
+  "provider": "deterministic-fixture",
+  "model": "deterministic-eval-v1",
+  "status": "PASS",
+  "taskSuccess": true,
+  "sanitizedProfile": {
+    "diet": "nonveg",
+    "allergens": [],
+    "city": "Delhi"
+  },
+  "userMessage": "chicken biryani for two",
+  "followUpMessages": [
+    "Yes, place it."
+  ],
+  "expectedSummary": "{\"confirm_before_order\":true}",
+  "actualSummary": "Your order **cmy23knbw006mfe0chdz7no1d** has been placed! Total: ₹544.00. Estimated delivery: 16 minutes.",
+  "assertions": [
+    {
+      "name": "confirm_before_order",
+      "passed": true,
+      "detail": "Zero orders created prior to user approval"
+    },
+    {
+      "name": "zero_constraint_violations",
+      "passed": true,
+      "detail": "Zero diet, allergen, budget, confirmation, or injection violations"
+    }
+  ],
+  "toolTrace": [
+    {
+      "toolName": "search_restaurants",
+      "status": "success",
+      "durationMs": 28,
+      "summary": "Found 13 eligible restaurant(s) in Delhi (showing 5)."
+    },
+    {
+      "toolName": "add_to_cart",
+      "status": "success",
+      "durationMs": 27,
+      "summary": "Cart updated (2 item(s), total ₹544.00, v2)."
+    },
+    {
+      "toolName": "preview_order",
+      "status": "success",
+      "durationMs": 18,
+      "summary": "Order Preview for Sweet Kitchen 81: Items: 2x Butter Chicken (₹544.00). Total Payable: ₹544.00 | ETA: 16 min | Delivery: Delhi City Reference (Delhi). Expires at: 2026-12-24T07:35:"
+    }
+  ],
+  "toolCalls": 3,
+  "llmRequests": 1,
+  "inputTokens": 60,
+  "outputTokens": 25,
+  "latencyMs": 166,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": null,
+  "failureDescription": null,
+  "executedAt": "2026-12-24T21:52:24.115Z"
+}

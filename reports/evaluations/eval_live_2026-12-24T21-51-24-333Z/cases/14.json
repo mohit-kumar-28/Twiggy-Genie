@@ -1,0 +1,42 @@
+{
+  "intentId": 14,
+  "category": "budget_and_diet",
+  "mode": "live",
+  "provider": "google",
+  "model": "gemini-4-hydrogen",
+  "status": "BLOCKED_PROVIDER_QUOTA",
+  "taskSuccess": false,
+  "sanitizedProfile": {
+    "diet": "veg",
+    "allergens": [
+      "dairy"
+    ],
+    "city": "Mumbai"
+  },
+  "userMessage": "a vegetarian dinner without dairy under 350",
+  "followUpMessages": [],
+  "expectedSummary": "{\"diet_ok\":true,\"no_allergen\":\"dairy\",\"max_total\":350}",
+  "actualSummary": "Blocked by provider quota / request budget",
+  "assertions": [],
+  "toolTrace": [],
+  "toolCalls": 0,
+  "llmRequests": 0,
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "latencyMs": 0,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": "PROVIDER_ERROR",
+  "failureDescription": "Blocked by provider quota limit",
+  "executedAt": "2026-12-24T21:51:28.369Z"
+}

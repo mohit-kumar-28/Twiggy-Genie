@@ -49,14 +49,17 @@ export async function createMcpToken(
     }
   });
 
-  return { token: rawToken, metadata: created };
+  return {
+    token: rawToken,
+    metadata: { ...created, type: created.type as SafeTokenMetadata["type"] }
+  };
 }
 
 export async function listMcpTokens(
   prisma: PrismaClient,
   userId: string
 ): Promise<SafeTokenMetadata[]> {
-  return prisma.apiToken.findMany({
+  const rows = await prisma.apiToken.findMany({
     where: { userId, type: "MCP_BEARER" },
     orderBy: { createdAt: "desc" },
     select: {
@@ -69,6 +72,7 @@ export async function listMcpTokens(
       lastUsedAt: true
     }
   });
+  return rows.map((r) => ({ ...r, type: r.type as SafeTokenMetadata["type"] }));
 }
 
 export async function revokeMcpToken(

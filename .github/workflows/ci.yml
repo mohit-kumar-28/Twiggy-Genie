@@ -37,3 +37,6 @@ jobs:
 
       - name: Test
         run: npm run test
+
+      - name: Validate Official Evaluation Dataset
+        run: npm run eval:validate

@@ -5,11 +5,11 @@ import express, { type Express, type Request, type Response } from "express";
 import helmet from "helmet";
 import {
   HealthResponseSchema,
-  ReservedEndpointResponseSchema,
   SIX_CITIES
 } from "@twiggy-genie/shared";
 import { checkDatabaseHealth, prisma as defaultPrisma, type DatabaseHealth } from "./db.js";
-import { createMcpServer } from "./mcp.js";
+import { createMcpRouter } from "./mcp/routes.js";
+import { createBaseMcpServer } from "./mcp/server.js";
 import {
   createAuthenticateMiddleware,
   requireCsrfProtection
@@ -19,9 +19,12 @@ import { createAddressRouter } from "./modules/addresses/address.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createCartRouter } from "./modules/cart/cart.routes.js";
 import { createOrderRouter } from "./modules/checkout/checkout.routes.js";
+import { createGenieRouter } from "./agent/agent.routes.js";
 import { createDiscoveryRouter } from "./modules/discovery/discovery.routes.js";
 import { createDishRouter } from "./modules/dishes/dish.routes.js";
 import { createEvalRouter } from "./modules/eval/eval.routes.js";
+import { createGroupRouter } from "./modules/groups/group.routes.js";
+import { createPreferenceRouter } from "./modules/preferences/preference.routes.js";
 import { createProfileRouter } from "./modules/profile/profile.routes.js";
 import { createRestaurantRouter } from "./modules/restaurants/restaurant.routes.js";
 import { createTokenRouter } from "./modules/tokens/token.routes.js";
@@ -33,11 +36,11 @@ export interface AppDependencies {
   clock?: () => Date;
 }
 
-const RESERVED_ENDPOINTS = ["/mcp"];
+const RESERVED_ENDPOINTS: string[] = [];
 
 /**
  * Builds the Express application with security middleware, auth/profile/address/token/eval APIs,
- * health check, and reserved MCP endpoint.
+ * health check, and remote Streamable HTTP MCP server.
  */
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
@@ -51,7 +54,7 @@ export function createApp(deps: AppDependencies = {}): Express {
     .filter(Boolean);
 
   // Ensure the official MCP SDK server can be instantiated cleanly at startup.
-  createMcpServer();
+  createBaseMcpServer();
 
   app.use(helmet());
   app.use(
@@ -82,6 +85,7 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.use("/api/auth", createAuthRouter(db));
   app.use("/api/profile", createProfileRouter(db));
+  app.use("/api/preferences", createPreferenceRouter(db, deps.clock));
   app.use("/api/addresses", createAddressRouter(db));
   app.use("/api/tokens", createTokenRouter(db));
   app.use("/api/eval", createEvalRouter(db));
@@ -90,15 +94,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use("/api/discovery", createDiscoveryRouter(db, deps.clock));
   app.use("/api/cart", createCartRouter(db, deps.clock));
   app.use("/api/orders", createOrderRouter(db, deps.clock));
-
-  app.all("/mcp", (_req: Request, res: Response) => {
-    const payload = ReservedEndpointResponseSchema.parse({
-      status: "reserved",
-      endpoint: "/mcp",
-      message: "Reserved for remote MCP server transport in a later phase."
-    });
-    res.status(501).json(payload);
-  });
+  app.use("/api/groups", createGroupRouter(db, deps.clock));
+  app.use("/api/genie", createGenieRouter(db, deps.clock));
+  app.use("/mcp", createMcpRouter(db, deps.clock));
 
   app.use(errorHandler);
 

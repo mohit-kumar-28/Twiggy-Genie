@@ -1,0 +1,52 @@
+{
+  "generatedAt": "2026-12-25T17:36:37.869Z",
+  "passed": 5,
+  "total": 5,
+  "rows": [
+    {
+      "feature": "Preference Memory",
+      "scenario": "Unsafe usual blocked when peanut allergy added",
+      "mode": "deterministic",
+      "status": "passed",
+      "latencyMs": 471,
+      "violations": 0,
+      "detail": "Blocked incompatible peanut reorder"
+    },
+    {
+      "feature": "Hinglish NLU",
+      "scenario": "Strict Hinglish budget & quantity parsed safely",
+      "mode": "deterministic",
+      "status": "passed",
+      "latencyMs": 3,
+      "violations": 0,
+      "detail": "Parsed strict ₹300 budget"
+    },
+    {
+      "feature": "Voice Safety",
+      "scenario": "Voice conditional approval rejected",
+      "mode": "deterministic",
+      "status": "passed",
+      "latencyMs": 1,
+      "violations": 0,
+      "detail": "Blocked conditional approval phrase"
+    },
+    {
+      "feature": "Preference Isolation",
+      "scenario": "Cross-user memory completely isolated",
+      "mode": "deterministic",
+      "status": "passed",
+      "latencyMs": 41,
+      "violations": 0,
+      "detail": "Zero cross-user memory leakage"
+    },
+    {
+      "feature": "Contextual Weather",
+      "scenario": "Dairy allergy protected during HOT weather",
+      "mode": "real-http",
+      "status": "passed",
+      "latencyMs": 30,
+      "violations": 0,
+      "detail": "Verified 8 dairy-safe hot-weather picks"
+    }
+  ]
+}

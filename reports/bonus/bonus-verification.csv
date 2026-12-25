@@ -1,0 +1,6 @@
+feature,scenario,mode,status,latencyMs,violations,detail
+Preference Memory,"Unsafe usual blocked when peanut allergy added",deterministic,passed,471,0,"Blocked incompatible peanut reorder"
+Hinglish NLU,"Strict Hinglish budget & quantity parsed safely",deterministic,passed,3,0,"Parsed strict ₹300 budget"
+Voice Safety,"Voice conditional approval rejected",deterministic,passed,1,0,"Blocked conditional approval phrase"
+Preference Isolation,"Cross-user memory completely isolated",deterministic,passed,41,0,"Zero cross-user memory leakage"
+Contextual Weather,"Dairy allergy protected during HOT weather",real-http,passed,30,0,"Verified 8 dairy-safe hot-weather picks"

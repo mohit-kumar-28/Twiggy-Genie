@@ -1,6 +1,28 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, KeyRound, PlugZap, Plus, Trash2, Wrench } from "lucide-react";
+import { MCP_TOOL_NAMES } from "@twiggy-genie/shared";
 import { api, ApiClientError, type TokenMetadata } from "../lib/api";
+
+const MCP_ENDPOINT_DISPLAY = `${import.meta.env.VITE_API_BASE_URL
+  ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, "")
+  : "http://localhost:4000"
+  }/mcp`;
+
+const SAFE_CLIENT_CONFIG = JSON.stringify(
+  {
+    mcpServers: {
+      "twiggy-genie": {
+        type: "streamable-http",
+        url: MCP_ENDPOINT_DISPLAY,
+        headers: {
+          Authorization: "Bearer <YOUR_MCP_BEARER_TOKEN>"
+        }
+      }
+    }
+  },
+  null,
+  2
+);
 
 export function TokensPage() {
   const [tokens, setTokens] = useState<TokenMetadata[]>([]);
@@ -9,8 +31,17 @@ export function TokensPage() {
   const [creating, setCreating] = useState(false);
   const [generatedToken, setGeneratedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+
+  const [testToken, setTestToken] = useState("");
+  const [testingConn, setTestingConn] = useState(false);
+  const [connResult, setConnResult] = useState<{
+    ok: boolean;
+    message: string;
+    tools?: string[];
+  } | null>(null);
 
   const loadTokens = useCallback(async () => {
     setLoading(true);
@@ -43,6 +74,7 @@ export function TokensPage() {
     try {
       const res = await api.createToken({ name: name.trim() });
       setGeneratedToken(res.token);
+      setTestToken(res.token);
       setName("");
       await loadTokens();
     } catch (err) {
@@ -58,6 +90,84 @@ export function TokensPage() {
     setCopied(true);
   };
 
+  const handleCopyEndpoint = async () => {
+    await navigator.clipboard.writeText(MCP_ENDPOINT_DISPLAY);
+    setCopiedEndpoint(true);
+    setTimeout(() => setCopiedEndpoint(false), 2000);
+  };
+
+  const handleTestConnection = async () => {
+    const bearer = testToken.trim();
+    if (!bearer) {
+      setConnResult({ ok: false, message: "Enter or create a bearer token to test /mcp." });
+      return;
+    }
+    setTestingConn(true);
+    setConnResult(null);
+    try {
+      const initRes = await fetch("/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${bearer}`
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "twiggy-genie-settings-check", version: "0.1.0" }
+          }
+        })
+      });
+      if (!initRes.ok) {
+        const errBody = (await initRes.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        throw new Error(errBody?.error?.message ?? `HTTP ${initRes.status}`);
+      }
+
+      const listRes = await fetch("/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${bearer}`
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/list",
+          params: {}
+        })
+      });
+      const listRaw = await listRes.text();
+      const jsonLine = listRaw
+        .split("\n")
+        .find((l) => l.startsWith("data:"))
+        ?.replace(/^data:\s*/, "") ?? listRaw;
+      const parsed = JSON.parse(jsonLine) as {
+        result?: { tools?: Array<{ name: string }> };
+      };
+      const discovered = parsed.result?.tools?.map((t) => t.name) ?? [];
+      setConnResult({
+        ok: true,
+        message: `Connected to /mcp (${discovered.length} tools discovered).`,
+        tools: discovered
+      });
+    } catch (err) {
+      setConnResult({
+        ok: false,
+        message: err instanceof Error ? err.message : "MCP connection test failed."
+      });
+    } finally {
+      setTestingConn(false);
+    }
+  };
+
   const handleRevoke = async (id: string) => {
     setError(null);
     try {
@@ -70,22 +180,107 @@ export function TokensPage() {
   };
 
   return (
-    <div className="narrow">
-      <div style={{ marginBottom: "1.25rem" }}>
-        <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Personal MCP Bearer Tokens</h1>
+    <div className="narrow" style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+      <div>
+        <h1 style={{ margin: 0, fontSize: "1.5rem" }}>MCP Connection &amp; Bearer Tokens</h1>
         <p className="muted" style={{ marginTop: "0.35rem" }}>
-          Generate personal bearer tokens to connect external MCP clients (such as Claude Desktop)
-          to your Twiggy Genie account. Remote MCP ordering tools are scheduled for Phase 8.
+          Connect external MCP clients (Official MCP Inspector, Cursor, or custom SDK agents) to
+          your Twiggy Genie account over Streamable HTTP.
         </p>
       </div>
 
       {error && (
-        <div className="alert alert-error" role="alert" style={{ marginBottom: "1rem" }}>
+        <div className="alert alert-error" role="alert">
           {error}
         </div>
       )}
 
-      <div className="card" style={{ marginBottom: "1.25rem" }}>
+      <section className="card" data-testid="mcp-connection-card" style={{ display: "grid", gap: "0.85rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Remote MCP Endpoint</h2>
+          <span className="badge-default">Streamable HTTP</span>
+        </div>
+
+        <div className="token-box">
+          <code data-testid="mcp-endpoint-url">{MCP_ENDPOINT_DISPLAY}</code>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void handleCopyEndpoint()}
+          >
+            {copiedEndpoint ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copiedEndpoint ? "Copied" : "Copy Endpoint"}</span>
+          </button>
+        </div>
+
+        <div>
+          <strong style={{ fontSize: "0.88rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+            <Wrench size={14} /> Available MCP Tools ({MCP_TOOL_NAMES.length})
+          </strong>
+          <div className="chip-group" style={{ marginTop: "0.5rem" }} data-testid="mcp-tools-chips">
+            {MCP_TOOL_NAMES.map((tool) => (
+              <span key={tool} className="tag-soft">
+                {tool}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ fontSize: "0.88rem" }}>Example Client Configuration</strong>
+          <pre
+            style={{
+              margin: "0.4rem 0 0",
+              padding: "0.75rem",
+              borderRadius: "10px",
+              background: "var(--bg)",
+              border: "1px solid var(--border)",
+              fontSize: "0.78rem",
+              overflowX: "auto"
+            }}
+          >
+            {SAFE_CLIENT_CONFIG}
+          </pre>
+        </div>
+
+        <div style={{ display: "grid", gap: "0.5rem" }}>
+          <label htmlFor="mcp-test-token" style={{ fontSize: "0.88rem", fontWeight: 600 }}>
+            Test Connection (in-memory only, never stored)
+          </label>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+            <input
+              id="mcp-test-token"
+              type="password"
+              className="input"
+              style={{ flex: "1 1 220px" }}
+              value={testToken}
+              onChange={(e) => setTestToken(e.target.value)}
+              placeholder="Paste a personal MCP bearer token"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={testingConn}
+              onClick={() => void handleTestConnection()}
+              data-testid="mcp-test-conn-btn"
+            >
+              <PlugZap size={15} />
+              <span>{testingConn ? "Testing..." : "Test Connection"}</span>
+            </button>
+          </div>
+          {connResult && (
+            <div
+              className={`alert ${connResult.ok ? "alert-success" : "alert-error"}`}
+              role="status"
+              data-testid="mcp-test-conn-result"
+            >
+              {connResult.message}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="card">
         <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>Create New Token</h2>
         <form
           onSubmit={(e) => void handleCreate(e)}
@@ -97,7 +292,7 @@ export function TokensPage() {
             style={{ flex: "1 1 220px" }}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Claude Desktop"
+            placeholder="e.g. MCP Inspector or Cursor"
             required
           />
           <button type="submit" className="btn btn-primary" disabled={creating}>

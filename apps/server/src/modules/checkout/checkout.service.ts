@@ -417,6 +417,14 @@ export async function placeOrder(
       );
     }
 
+    if (!confirmation.cartId) {
+      throw new AppError(
+        400,
+        "CONFIRMATION_INVALID",
+        "This confirmation is not valid for personal cart checkout."
+      );
+    }
+
     // Lock active cart in consistent order (confirmation -> cart)
     await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM carts WHERE id = ${confirmation.cartId} FOR UPDATE

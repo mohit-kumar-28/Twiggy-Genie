@@ -5,6 +5,22 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { ApiClientError, api, cartApi, discoveryApi, ordersApi, trackingApi } from "../lib/api";
+import { genieApi } from "../services/genieApi";
+import { streamGenieChat } from "../services/genieStream";
+
+vi.mock("../services/genieApi", () => ({
+  genieApi: {
+    listConversations: vi.fn(),
+    createConversation: vi.fn(),
+    getConversation: vi.fn(),
+    deleteConversation: vi.fn(),
+    sendChat: vi.fn()
+  }
+}));
+
+vi.mock("../services/genieStream", () => ({
+  streamGenieChat: vi.fn()
+}));
 
 expect.extend(matchers);
 
@@ -79,6 +95,8 @@ const mockedDiscoveryApi = vi.mocked(discoveryApi);
 const mockedCartApi = vi.mocked(cartApi);
 const mockedOrdersApi = vi.mocked(ordersApi);
 const mockedTrackingApi = vi.mocked(trackingApi);
+const mockedGenieApi = vi.mocked(genieApi);
+const mockedStreamGenie = vi.mocked(streamGenieChat);
 
 const sampleAuth = {
   user: { id: "u1", name: "Rahul Sharma", email: "rahul@example.com", isEvalUser: false },
@@ -103,6 +121,10 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
       orders: [],
       pagination: { page: 1, limit: 10, total: 0, totalPages: 1 }
     });
+    mockedGenieApi.listConversations.mockResolvedValue({ conversations: [] });
+    if (typeof Element !== "undefined") {
+      Element.prototype.scrollIntoView = vi.fn();
+    }
     mockedDiscoveryApi.getFilters.mockResolvedValue({
       city: "Bengaluru",
       cuisines: [],
@@ -812,5 +834,196 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
         limit: 10
       });
     });
+  });
+
+  it("displays MCP Streamable HTTP settings, 8 tools, and tests connection in TokensPage", async () => {
+    const user = userEvent.setup();
+    mockedApi.me.mockResolvedValue(sampleAuth);
+    mockedApi.listTokens.mockResolvedValue({ tokens: [] });
+    mockedApi.createToken.mockResolvedValue({
+      token: "tg_mcp_test_secret",
+      metadata: {
+        id: "tok-1",
+        name: "Inspector",
+        type: "MCP_BEARER",
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        lastUsedAt: null,
+        revokedAt: null
+      }
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string };
+      if (body.method === "initialize") {
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          result: {
+            tools: [
+              { name: "search_restaurants" },
+              { name: "get_menu" },
+              { name: "add_to_cart" },
+              { name: "view_cart" },
+              { name: "preview_order" },
+              { name: "place_order" },
+              { name: "track_order" },
+              { name: "cancel_order" }
+            ]
+          }
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/settings/tokens"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId("mcp-endpoint-url")).toHaveTextContent("/mcp");
+    expect(screen.getByTestId("mcp-tools-chips")).toHaveTextContent("search_restaurants");
+    expect(screen.getByTestId("mcp-tools-chips")).toHaveTextContent("cancel_order");
+
+    await user.type(screen.getByLabelText("Token name"), "Inspector");
+    await user.click(screen.getByRole("button", { name: "Create Token" }));
+    expect(await screen.findByTestId("generated-token-value")).toHaveTextContent("tg_mcp_test_secret");
+
+    await user.click(screen.getByTestId("mcp-test-conn-btn"));
+    expect(await screen.findByTestId("mcp-test-conn-result")).toHaveTextContent(
+      "Connected to /mcp (8 tools discovered)."
+    );
+
+    fetchSpy.mockRestore();
+  });
+
+  it("renders Genie welcome, streams tool trace + recommendations + preview, syncs cart, and handles quota errors", async () => {
+    const user = userEvent.setup();
+    mockedApi.me.mockResolvedValue(sampleAuth);
+    mockedGenieApi.listConversations.mockResolvedValue({ conversations: [] });
+
+    mockedStreamGenie.mockImplementationOnce(async (_payload, opts) => {
+      opts.onEvent({
+        type: "conversation.created",
+        eventId: "e1",
+        conversationId: "conv-1",
+        sequence: 1,
+        timestamp: new Date().toISOString(),
+        data: { conversationId: "conv-1" }
+      });
+      opts.onEvent({
+        type: "tool.started",
+        eventId: "e2",
+        conversationId: "conv-1",
+        sequence: 2,
+        timestamp: new Date().toISOString(),
+        data: { toolName: "search_restaurants", label: "Searching restaurants" }
+      });
+      opts.onEvent({
+        type: "tool.completed",
+        eventId: "e3",
+        conversationId: "conv-1",
+        sequence: 3,
+        timestamp: new Date().toISOString(),
+        data: {
+          toolName: "search_restaurants",
+          label: "Searching restaurants",
+          durationMs: 42,
+          summary: "Found 1 matching restaurant"
+        }
+      });
+      opts.onEvent({
+        type: "recommendations.ready",
+        eventId: "e4",
+        conversationId: "conv-1",
+        sequence: 4,
+        timestamp: new Date().toISOString(),
+        data: {
+          recommendations: [
+            {
+              dish_id: "D1",
+              restaurant_id: "R1",
+              restaurant_name: "Spice Kitchen",
+              name: "Paneer Tikka",
+              price_paise: 24000,
+              veg_type: "veg",
+              jain_friendly: true,
+              spice_level: 4,
+              known_allergens: [],
+              estimated_delivery_minutes: 25
+            }
+          ]
+        }
+      });
+      opts.onEvent({
+        type: "assistant.text.completed",
+        eventId: "e5",
+        conversationId: "conv-1",
+        sequence: 5,
+        timestamp: new Date().toISOString(),
+        data: { text: "Here is a spicy vegetarian option under ₹300." }
+      });
+      opts.onEvent({
+        type: "agent.completed",
+        eventId: "e6",
+        conversationId: "conv-1",
+        messageId: "msg-1",
+        sequence: 6,
+        timestamp: new Date().toISOString(),
+        data: {
+          conversationId: "conv-1",
+          messageId: "msg-1",
+          state: "SHOWING_RESULTS",
+          suggestions: ["Add the first one"]
+        }
+      });
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/genie"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId("genie-welcome")).toHaveTextContent(
+      "Hi Rahul, what are you craving?"
+    );
+
+    await user.type(screen.getByLabelText("Ask Genie"), "Something spicy under 300");
+    await user.click(screen.getByTestId("genie-send-btn"));
+
+    expect(
+      await screen.findByText("Here is a spicy vegetarian option under ₹300.")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("tool-activity")).toHaveTextContent("Searching restaurants");
+    expect(screen.getByTestId("genie-dish-D1")).toHaveTextContent("Paneer Tikka");
+
+    // Quota exhaustion error rendering
+    mockedStreamGenie.mockImplementationOnce(async (_payload, opts) => {
+      opts.onEvent({
+        type: "agent.error",
+        eventId: "e7",
+        conversationId: "conv-1",
+        sequence: 1,
+        timestamp: new Date().toISOString(),
+        data: {
+          code: "AI_PROVIDER_QUOTA_EXCEEDED",
+          message: "Genie has reached its current AI usage limit."
+        }
+      });
+    });
+
+    await user.type(screen.getByLabelText("Ask Genie"), "Show more");
+    await user.click(screen.getByTestId("genie-send-btn"));
+    expect(await screen.findByTestId("genie-error-card")).toHaveTextContent(
+      "AI Usage Limit Reached"
+    );
   });
 });

@@ -41,14 +41,14 @@ describe("server health and reserved endpoints", () => {
     expect(parsed.database.status).toBe("disconnected");
   });
 
-  it("reserves /mcp with 501", async () => {
+  it("protects /mcp with Bearer authentication (no longer 501)", async () => {
     const app = createApp({
       checkDb: async () => ({ status: "connected", latencyMs: 1 })
     });
 
-    const mcpRes = await request(app).post("/mcp");
-    expect(mcpRes.status).toBe(501);
-    expect(mcpRes.body.status).toBe("reserved");
+    const mcpRes = await request(app).post("/mcp").send({});
+    expect(mcpRes.status).toBe(401);
+    expect(mcpRes.headers["www-authenticate"]).toContain("Bearer");
   });
 });
 

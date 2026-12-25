@@ -479,3 +479,192 @@ export const trackingApi = {
     );
   }
 };
+
+export interface PreferenceSettingsView {
+  memoryEnabled: boolean;
+  personalizationEnabled: boolean;
+  preferredLanguage: "auto" | "en" | "hinglish" | "hi";
+  voiceRepliesEnabled: boolean;
+  voicePreferredName: string | null;
+  voiceSpeechRate: number;
+  contextualSuggestionsEnabled: boolean;
+  weatherSuggestionsEnabled: boolean;
+}
+
+export const preferencesApi = {
+  getSettings() {
+    return requestJson<PreferenceSettingsView>("/api/preferences");
+  },
+  updateSettings(data: Partial<PreferenceSettingsView>) {
+    return requestJson<PreferenceSettingsView>("/api/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(data)
+    });
+  },
+  getSummary() {
+    return requestJson<{
+      memoryEnabled: boolean;
+      deliveredOrderCount: number;
+      frequentDishes: Array<{
+        dishId: string;
+        dishName: string;
+        restaurantName: string;
+        orderCount: number;
+        currentPricePaise: number;
+        isCurrentlyEligible: boolean;
+      }>;
+      preferredCuisines: Array<{ cuisine: string; orderCount: number }>;
+      lastDeliveredOrder: {
+        orderId: string;
+        restaurantName: string;
+        totalAmountPaise: number;
+        items: Array<{ dishName: string; quantity: number }>;
+      } | null;
+      favorites: {
+        dishes: Array<{ dishId: string; name: string; restaurantName: string; pricePaise: number }>;
+        restaurants: Array<{ restaurantId: string; name: string; city: string; cuisine: string }>;
+      };
+    }>("/api/preferences/summary");
+  },
+  prepareReorder(orderId?: string) {
+    return requestJson<{ cart: unknown }>("/api/preferences/reorder", {
+      method: "POST",
+      body: JSON.stringify(orderId ? { orderId } : {})
+    });
+  },
+  resetMemory() {
+    return requestJson<PreferenceSettingsView>("/api/preferences/reset-memory", {
+      method: "POST",
+      body: JSON.stringify({ confirm: true })
+    });
+  }
+};
+
+export interface GroupOrderDetailView {
+  id: string;
+  name: string;
+  status: "OPEN" | "LOCKED" | "ORDERED" | "CANCELLED" | "EXPIRED";
+  version: number;
+  myRole: "HOST" | "MEMBER";
+  myMemberId: string;
+  restaurant: { id: string; name: string; city: string; cuisine: string };
+  groupBudgetPaise: number | null;
+  finalOrderId: string | null;
+  pricing: {
+    subtotalPaise: number;
+    deliveryFeePaise: number;
+    packagingFeePaise: number;
+    taxPaise: number;
+    totalAmountPaise: number;
+  };
+  members: Array<{
+    memberId: string;
+    displayName: string;
+    role: "HOST" | "MEMBER";
+    readyAt: string | null;
+    subtotalPaise: number;
+    allocatedTotalPaise: number;
+  }>;
+  items: Array<{
+    id: string;
+    memberId: string;
+    memberName: string;
+    isMine: boolean;
+    dishId: string;
+    dishName: string;
+    quantity: number;
+    unitPricePaise: number;
+    lineTotalPaise: number;
+  }>;
+}
+
+export const groupsApi = {
+  list() {
+    return requestJson<{
+      groups: Array<{
+        id: string;
+        name: string;
+        role: "HOST" | "MEMBER";
+        status: string;
+        restaurant: { id: string; name: string; city: string };
+        participantCount: number;
+        subtotalPaise: number;
+      }>;
+    }>("/api/groups");
+  },
+  create(data: { name: string; restaurantId: string; groupBudgetRupees?: number }) {
+    return requestJson<GroupOrderDetailView>("/api/groups", {
+      method: "POST",
+      body: JSON.stringify(data)
+    });
+  },
+  get(groupId: string) {
+    return requestJson<GroupOrderDetailView>(`/api/groups/${encodeURIComponent(groupId)}`);
+  },
+  createInvite(groupId: string) {
+    return requestJson<{ inviteId: string; inviteToken: string; inviteUrl: string }>(
+      `/api/groups/${encodeURIComponent(groupId)}/invites`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+  getInvitePreview(token: string) {
+    return requestJson<{
+      groupId: string;
+      groupName: string;
+      hostDisplayName: string;
+      restaurant: { id: string; name: string; city: string; cuisine: string };
+      participantCount: number;
+      maxParticipants: number;
+    }>(`/api/groups/invite/${encodeURIComponent(token)}`);
+  },
+  join(inviteToken: string) {
+    return requestJson<GroupOrderDetailView>("/api/groups/join", {
+      method: "POST",
+      body: JSON.stringify({ inviteToken })
+    });
+  },
+  addItem(groupId: string, dishId: string, quantity = 1) {
+    return requestJson<GroupOrderDetailView>(`/api/groups/${encodeURIComponent(groupId)}/items`, {
+      method: "POST",
+      body: JSON.stringify({ dishId, quantity })
+    });
+  },
+  lock(groupId: string) {
+    return requestJson<GroupOrderDetailView>(`/api/groups/${encodeURIComponent(groupId)}/lock`, {
+      method: "POST"
+    });
+  },
+  unlock(groupId: string) {
+    return requestJson<GroupOrderDetailView>(`/api/groups/${encodeURIComponent(groupId)}/unlock`, {
+      method: "POST"
+    });
+  },
+  preview(groupId: string) {
+    return requestJson<{
+      confirmationId: string;
+      pricing: { totalAmountPaise: number };
+      requiresAdditionalConfirmation: boolean;
+    }>(`/api/groups/${encodeURIComponent(groupId)}/preview`, { method: "POST" });
+  },
+  place(groupId: string, confirmationId: string, additionalConfirmationId?: string) {
+    return requestJson<{ orderId: string; status: string }>(
+      `/api/groups/${encodeURIComponent(groupId)}/place`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmationId, additionalConfirmationId })
+      }
+    );
+  }
+};
+
+export const contextApi = {
+  getContext(city?: string) {
+    return requestJson<{
+      city: string;
+      mealPeriod: string;
+      mealLabel: string;
+      weatherAvailable: boolean;
+      weather: { temperatureC: number; condition: string; attribution: string } | null;
+    }>(`/api/discovery/context${buildQueryString({ city })}`);
+  }
+};

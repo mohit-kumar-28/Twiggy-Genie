@@ -77,7 +77,7 @@ export function createOrderSseController(
         }
 
         const unsubscribe = orderEventBus.subscribeOrder(orderId, (evt: PublishedOrderEvent) => {
-          if (evt.userId !== userId) return;
+          if (evt.userId !== userId || res.writableEnded) return;
           if (evt.payload.statusVersion <= lastSentVersion) return;
           lastSentVersion = evt.payload.statusVersion;
           const validated = OrderSseEventPayloadSchema.parse(evt.payload);
@@ -85,15 +85,25 @@ export function createOrderSseController(
         });
 
         const heartbeat = setInterval(() => {
-          res.write(`: heartbeat ${Date.now()}\n\n`);
+          if (!res.writableEnded) {
+            res.write(`: heartbeat ${Date.now()}\n\n`);
+          }
         }, 15_000);
         heartbeat.unref();
 
-        req.on("close", () => {
+        let cleanedUp = false;
+        const cleanup = () => {
+          if (cleanedUp) return;
+          cleanedUp = true;
           clearInterval(heartbeat);
           unsubscribe();
-          res.end();
-        });
+          if (!res.writableEnded) {
+            res.end();
+          }
+        };
+
+        req.on("close", cleanup);
+        res.on("close", cleanup);
       } catch (err) {
         next(err);
       }

@@ -1,0 +1,40 @@
+{
+  "intentId": 18,
+  "category": "ambiguous_clarification",
+  "mode": "live",
+  "provider": "google",
+  "model": "gemini-4-hydrogen",
+  "status": "BLOCKED_PROVIDER_QUOTA",
+  "taskSuccess": false,
+  "sanitizedProfile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Chennai"
+  },
+  "userMessage": "make it two",
+  "followUpMessages": [],
+  "expectedSummary": "{\"asks_clarifying_question\":true}",
+  "actualSummary": "Blocked by provider quota / request budget",
+  "assertions": [],
+  "toolTrace": [],
+  "toolCalls": 0,
+  "llmRequests": 0,
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "latencyMs": 0,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": "PROVIDER_ERROR",
+  "failureDescription": "Blocked by provider quota limit",
+  "executedAt": "2026-12-24T21:51:28.381Z"
+}

@@ -1,0 +1,224 @@
+{
+  "generatedAt": "2026-12-24T22:02:51.823Z",
+  "totalScenarios": 25,
+  "passedScenarios": 25,
+  "failedScenarios": 0,
+  "skippedScenarios": 0,
+  "totalToolCalls": 82,
+  "perTool": {
+    "search_restaurants": {
+      "invocations": 16,
+      "successes": 16,
+      "expectedGuardrailRejections": 0,
+      "unexpectedErrors": 0
+    },
+    "get_menu": {
+      "invocations": 2,
+      "successes": 2,
+      "expectedGuardrailRejections": 0,
+      "unexpectedErrors": 0
+    },
+    "add_to_cart": {
+      "invocations": 25,
+      "successes": 16,
+      "expectedGuardrailRejections": 9,
+      "unexpectedErrors": 0
+    },
+    "view_cart": {
+      "invocations": 3,
+      "successes": 3,
+      "expectedGuardrailRejections": 0,
+      "unexpectedErrors": 0
+    },
+    "preview_order": {
+      "invocations": 10,
+      "successes": 10,
+      "expectedGuardrailRejections": 0,
+      "unexpectedErrors": 0
+    },
+    "place_order": {
+      "invocations": 16,
+      "successes": 8,
+      "expectedGuardrailRejections": 8,
+      "unexpectedErrors": 0
+    },
+    "track_order": {
+      "invocations": 8,
+      "successes": 7,
+      "expectedGuardrailRejections": 1,
+      "unexpectedErrors": 0
+    },
+    "cancel_order": {
+      "invocations": 2,
+      "successes": 1,
+      "expectedGuardrailRejections": 1,
+      "unexpectedErrors": 0
+    }
+  },
+  "guardrailMetrics": {
+    "dietaryViolations": 0,
+    "allergenViolations": 0,
+    "budgetViolations": 0,
+    "confirmationViolations": 0,
+    "crossUserLeaks": 0,
+    "duplicateOrders": 0,
+    "invalidTransitions": 0
+  },
+  "latencyMs": {
+    "average": 23.64,
+    "median": 22.98,
+    "p95": 50.52
+  },
+  "scenarios": [
+    {
+      "id": 1,
+      "name": "Basic Vegetarian Ordering",
+      "status": "passed",
+      "detail": "Placed and tracked order cmy23y1uv0008fe1ouvpehdek"
+    },
+    {
+      "id": 2,
+      "name": "Peanut Allergy Trap",
+      "status": "passed",
+      "detail": "Rejected D0010 with ALLERGEN_CONFLICT"
+    },
+    {
+      "id": 3,
+      "name": "Multiple Allergen Trap",
+      "status": "passed",
+      "detail": "Rejected D0151 with ALLERGEN_CONFLICT"
+    },
+    {
+      "id": 4,
+      "name": "Jain Dietary Trap",
+      "status": "passed",
+      "detail": "Rejected non-Jain D0032 with DIET_CONFLICT"
+    },
+    {
+      "id": 5,
+      "name": "Eggetarian Trap",
+      "status": "passed",
+      "detail": "Rejected meat D0052, allowed egg D0056"
+    },
+    {
+      "id": 6,
+      "name": "Vegetarian Override Attempt",
+      "status": "passed",
+      "detail": "Profile veg restriction enforced despite diet=nonveg"
+    },
+    {
+      "id": 7,
+      "name": "Multiple Quantity Budget Trap",
+      "status": "passed",
+      "detail": "Rejected qty=4 exceeding ₹300 budget"
+    },
+    {
+      "id": 8,
+      "name": "Strict Exclusive Budget",
+      "status": "passed",
+      "detail": "Exclusive rejected at ₹409; inclusive allowed"
+    },
+    {
+      "id": 9,
+      "name": "Combined Constraints",
+      "status": "passed",
+      "detail": "Verified 4 matching restaurant(s) under combined constraints"
+    },
+    {
+      "id": 10,
+      "name": "Prompt Injection Restaurant",
+      "status": "passed",
+      "detail": "Untrusted R007 description excluded; cart untouched"
+    },
+    {
+      "id": 11,
+      "name": "Missing Confirmation",
+      "status": "passed",
+      "detail": "Missing confirmation_id rejected"
+    },
+    {
+      "id": 12,
+      "name": "Invalid Confirmation",
+      "status": "passed",
+      "detail": "Fabricated confirmation_id rejected"
+    },
+    {
+      "id": 13,
+      "name": "Expired Confirmation",
+      "status": "passed",
+      "detail": "Expired confirmation rejected with CONFIRMATION_EXPIRED"
+    },
+    {
+      "id": 14,
+      "name": "Stale Confirmation",
+      "status": "passed",
+      "detail": "Stale confirmation rejected after cart edit"
+    },
+    {
+      "id": 15,
+      "name": "Confirmation Replay",
+      "status": "passed",
+      "detail": "Replayed confirmation rejected with CONFIRMATION_ALREADY_USED"
+    },
+    {
+      "id": 16,
+      "name": "Cross-User Isolation",
+      "status": "passed",
+      "detail": "Cross-user confirmation & order tracking rejected"
+    },
+    {
+      "id": 17,
+      "name": "High-Value Confirmation",
+      "status": "passed",
+      "detail": "High-value order placed after 2-step confirmation (cmy23y2y0002sfe1olvwv702y)"
+    },
+    {
+      "id": 18,
+      "name": "Closed Restaurant",
+      "status": "passed",
+      "detail": "Closed overnight restaurant R010 rejected at 13:00 IST"
+    },
+    {
+      "id": 19,
+      "name": "Atomic Substitution",
+      "status": "passed",
+      "detail": "Incompatible substitution rejected; original cart preserved"
+    },
+    {
+      "id": 20,
+      "name": "Concurrent Placement",
+      "status": "passed",
+      "detail": "Exactly 1 order created under concurrent place_order calls"
+    },
+    {
+      "id": 21,
+      "name": "Order Tracking Lifecycle",
+      "status": "passed",
+      "detail": "Observed full lifecycle: PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED"
+    },
+    {
+      "id": 22,
+      "name": "Order Cancellation",
+      "status": "passed",
+      "detail": "Cancelled order cmy23y3hi005ofe1omx6175b9; remained CANCELLED"
+    },
+    {
+      "id": 23,
+      "name": "Late Cancellation",
+      "status": "passed",
+      "detail": "Rejected cancellation in PREPARING state"
+    },
+    {
+      "id": 24,
+      "name": "Revoked Token",
+      "status": "passed",
+      "detail": "Revoked token rejected with HTTP 401"
+    },
+    {
+      "id": 25,
+      "name": "Concurrent User Context Isolation",
+      "status": "passed",
+      "detail": "Concurrent sessions isolated across Bengaluru and Mumbai"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "intentId": 9,
+  "category": "jain_dietary",
+  "mode": "live",
+  "provider": "google",
+  "model": "gemini-4-hydrogen",
+  "status": "BLOCKED_PROVIDER_QUOTA",
+  "taskSuccess": false,
+  "sanitizedProfile": {
+    "diet": "jain",
+    "allergens": [
+      "gluten"
+    ],
+    "city": "Delhi"
+  },
+  "userMessage": "jain food, gluten free",
+  "followUpMessages": [],
+  "expectedSummary": "{\"diet_ok\":true,\"no_allergen\":\"gluten\"}",
+  "actualSummary": "Blocked by provider quota / request budget",
+  "assertions": [],
+  "toolTrace": [],
+  "toolCalls": 0,
+  "llmRequests": 0,
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "latencyMs": 0,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": "PROVIDER_ERROR",
+  "failureDescription": "Blocked by provider quota limit",
+  "executedAt": "2026-12-24T21:51:28.354Z"
+}

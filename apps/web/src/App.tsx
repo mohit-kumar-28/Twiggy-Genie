@@ -7,11 +7,16 @@ import { AddressesPage } from "./pages/AddressesPage";
 import { CartPage } from "./pages/CartPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { DiscoverPage } from "./pages/DiscoverPage";
+import { GeniePage } from "./pages/GeniePage";
+import { GroupJoinPage } from "./pages/GroupJoinPage";
+import { GroupOrderPage } from "./pages/GroupOrderPage";
+import { GroupsPage } from "./pages/GroupsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OrderDetailsPage } from "./pages/OrderDetailsPage";
 import { OrderSuccessPage } from "./pages/OrderSuccessPage";
 import { OrderTrackingPage } from "./pages/OrderTrackingPage";
 import { OrdersPage } from "./pages/OrdersPage";
+import { PreferencesPage } from "./pages/PreferencesPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { RestaurantMenuPage } from "./pages/RestaurantMenuPage";
@@ -60,6 +65,22 @@ export function AppRoutes() {
             <GuestRoute>
               <LoginPage />
             </GuestRoute>
+          }
+        />
+        <Route
+          path="/genie"
+          element={
+            <ProtectedRoute>
+              <GeniePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/genie/:conversationId"
+          element={
+            <ProtectedRoute>
+              <GeniePage />
+            </ProtectedRoute>
           }
         />
         <Route
@@ -155,6 +176,38 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <TokensPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/preferences"
+          element={
+            <ProtectedRoute>
+              <PreferencesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/groups"
+          element={
+            <ProtectedRoute>
+              <GroupsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/groups/:groupId"
+          element={
+            <ProtectedRoute>
+              <GroupOrderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/group/join/:inviteToken"
+          element={
+            <ProtectedRoute>
+              <GroupJoinPage />
             </ProtectedRoute>
           }
         />
