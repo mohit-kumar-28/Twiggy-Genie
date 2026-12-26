@@ -91,6 +91,53 @@ export async function seedDataset(
 
   await prisma.$transaction(
     async (tx) => {
+      const [existingRestCount, existingDishCount] = await Promise.all([
+        tx.restaurant.count(),
+        tx.dish.count()
+      ]);
+
+      if (existingRestCount === 0 && existingDishCount === 0) {
+        await tx.restaurant.createMany({
+          data: restaurants.map((r) => {
+            const { closingHours, isOvernight } = parseOpenHours(r.open_hours);
+            if (isOvernight) overnightRestaurantsCount += 1;
+            return {
+              id: r.id,
+              name: r.name,
+              city: r.city,
+              cuisine: r.cuisine,
+              description: r.description,
+              lat: r.lat,
+              lng: r.lng,
+              rating: r.rating,
+              openHours: r.open_hours,
+              closingHours,
+              isOvernight,
+              isOpen: r.is_open,
+              priceBand: r.price_band
+            };
+          }),
+          skipDuplicates: true
+        });
+        await tx.dish.createMany({
+          data: dishes.map((d) => ({
+            id: d.id,
+            restaurantId: d.restaurant_id,
+            name: d.name,
+            vegType: d.veg_type,
+            jainFriendly: d.jain_friendly,
+            spiceLevel: d.spice_level,
+            allergens: d.allergens,
+            pricePaise: d.price * 100,
+            prepMinutes: d.prep_minutes,
+            rating: d.rating,
+            isAvailable: true
+          })),
+          skipDuplicates: true
+        });
+        return;
+      }
+
       for (const r of restaurants) {
         const { closingHours, isOvernight } = parseOpenHours(r.open_hours);
         if (isOvernight) overnightRestaurantsCount += 1;
@@ -166,7 +213,7 @@ export async function seedDataset(
         );
       }
     },
-    { timeout: 60000 }
+    { timeout: 240_000 }
   );
 
   const cities = new Set(restaurants.map((r) => r.city));

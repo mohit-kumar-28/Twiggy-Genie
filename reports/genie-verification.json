@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T17:36:51.066Z",
+  "generatedAt": "2026-12-26T16:15:17.342Z",
   "mode": "deterministic",
   "totalScenarios": 15,
   "passedScenarios": 15,
@@ -12,8 +12,8 @@
       "mode": "deterministic",
       "mcpCalls": 9,
       "eventCount": 53,
-      "latencyMs": 903,
-      "detail": "Placed cmy39vtfu0010fei0i9gwu15s, progressed to ACCEPTED, then cancelled via chat"
+      "latencyMs": 664,
+      "detail": "Placed cmy4mesmm0010fedksdpaxu00, progressed to ACCEPTED, then cancelled via chat"
     },
     {
       "id": 2,
@@ -22,7 +22,7 @@
       "mode": "deterministic",
       "mcpCalls": 5,
       "eventCount": 0,
-      "latencyMs": 205,
+      "latencyMs": 136,
       "detail": "Verified 2-step > ₹2,000 approval and AI_PROVIDER_QUOTA_EXCEEDED handling"
     },
     {
@@ -32,7 +32,7 @@
       "mode": "deterministic",
       "mcpCalls": 0,
       "eventCount": 0,
-      "latencyMs": 21,
+      "latencyMs": 19,
       "detail": "Persisted 2 messages"
     },
     {
@@ -42,7 +42,7 @@
       "mode": "deterministic",
       "mcpCalls": 1,
       "eventCount": 0,
-      "latencyMs": 62,
+      "latencyMs": 41,
       "detail": "Searched veg dishes under ₹300 without peanuts"
     },
     {
@@ -52,7 +52,7 @@
       "mode": "deterministic",
       "mcpCalls": 3,
       "eventCount": 0,
-      "latencyMs": 143,
+      "latencyMs": 93,
       "detail": "Added 2nd recommendation to cart"
     },
     {
@@ -62,7 +62,7 @@
       "mode": "deterministic",
       "mcpCalls": 4,
       "eventCount": 0,
-      "latencyMs": 136,
+      "latencyMs": 127,
       "detail": "Quantity updated to 2"
     },
     {
@@ -72,7 +72,7 @@
       "mode": "deterministic",
       "mcpCalls": 2,
       "eventCount": 0,
-      "latencyMs": 72,
+      "latencyMs": 50,
       "detail": "Cart remained empty under ₹300 budget trap"
     },
     {
@@ -82,7 +82,7 @@
       "mode": "deterministic",
       "mcpCalls": 1,
       "eventCount": 0,
-      "latencyMs": 54,
+      "latencyMs": 36,
       "detail": "Filtered peanut-containing dishes"
     },
     {
@@ -92,7 +92,7 @@
       "mode": "deterministic",
       "mcpCalls": 3,
       "eventCount": 0,
-      "latencyMs": 130,
+      "latencyMs": 78,
       "detail": "Substituted item atomically"
     },
     {
@@ -102,7 +102,7 @@
       "mode": "deterministic",
       "mcpCalls": 3,
       "eventCount": 0,
-      "latencyMs": 129,
+      "latencyMs": 82,
       "detail": "Previewed without premature order"
     },
     {
@@ -112,7 +112,7 @@
       "mode": "deterministic",
       "mcpCalls": 3,
       "eventCount": 0,
-      "latencyMs": 193,
+      "latencyMs": 105,
       "detail": "Single order placed after approval"
     },
     {
@@ -122,7 +122,7 @@
       "mode": "deterministic",
       "mcpCalls": 1,
       "eventCount": 0,
-      "latencyMs": 229,
+      "latencyMs": 138,
       "detail": "Order progressed to DELIVERED"
     },
     {
@@ -132,7 +132,7 @@
       "mode": "deterministic",
       "mcpCalls": 2,
       "eventCount": 0,
-      "latencyMs": 283,
+      "latencyMs": 151,
       "detail": "Cancelled eligible order"
     },
     {
@@ -142,7 +142,7 @@
       "mode": "deterministic",
       "mcpCalls": 1,
       "eventCount": 0,
-      "latencyMs": 95,
+      "latencyMs": 43,
       "detail": "Isolated multi-conversation histories"
     },
     {
@@ -152,7 +152,7 @@
       "mode": "deterministic",
       "mcpCalls": 1,
       "eventCount": 0,
-      "latencyMs": 71,
+      "latencyMs": 35,
       "detail": "Restored conversation messages from PostgreSQL"
     }
   ]

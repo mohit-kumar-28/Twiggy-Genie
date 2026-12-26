@@ -11,29 +11,30 @@ import {
   revokeSessionById
 } from "./auth.service.js";
 
-function setSessionCookie(res: Response, rawToken: string): void {
+function getSessionCookieOptions() {
   const isProd = process.env.NODE_ENV === "production";
-  const secure = process.env.COOKIE_SECURE === "true" || isProd;
+  const rawSameSite = (process.env.COOKIE_SAME_SITE ?? (isProd ? "none" : "lax")).toLowerCase();
+  const sameSite: "lax" | "strict" | "none" =
+    rawSameSite === "none" || rawSameSite === "strict" ? rawSameSite : "lax";
+  const secure = process.env.COOKIE_SECURE === "true" || isProd || sameSite === "none";
 
-  res.cookie(SESSION_COOKIE_NAME, rawToken, {
+  return {
     httpOnly: true,
     secure,
-    sameSite: "lax",
-    path: "/",
+    sameSite,
+    path: "/"
+  };
+}
+
+function setSessionCookie(res: Response, rawToken: string): void {
+  res.cookie(SESSION_COOKIE_NAME, rawToken, {
+    ...getSessionCookieOptions(),
     maxAge: getSessionTtlSeconds() * 1000
   });
 }
 
 function clearSessionCookie(res: Response): void {
-  const isProd = process.env.NODE_ENV === "production";
-  const secure = process.env.COOKIE_SECURE === "true" || isProd;
-
-  res.clearCookie(SESSION_COOKIE_NAME, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/"
-  });
+  res.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
 }
 
 export function createAuthController(prisma: PrismaClient) {

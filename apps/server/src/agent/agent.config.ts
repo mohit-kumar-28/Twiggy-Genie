@@ -54,6 +54,9 @@ export function getAgentConfig(env: NodeJS.ProcessEnv = process.env): AgentConfi
     maxOutputTokens: parseIntSetting(env.AI_MAX_OUTPUT_TOKENS, 1500, 100),
     contextMessageLimit: parseIntSetting(env.AGENT_CONTEXT_MESSAGE_LIMIT, 20, 2),
     agentMcpTokenTtlSeconds: parseIntSetting(env.AGENT_MCP_TOKEN_TTL_SECONDS, 300, 30),
-    mcpBaseUrl: env.MCP_BASE_URL ?? "http://localhost:4000/mcp"
+    mcpBaseUrl:
+      env.MCP_INTERNAL_URL?.trim() ||
+      env.MCP_BASE_URL?.trim() ||
+      `http://127.0.0.1:${env.PORT ?? 4000}/mcp`
   };
 }

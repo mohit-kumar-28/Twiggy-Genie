@@ -44,6 +44,7 @@ const RESERVED_ENDPOINTS: string[] = [];
  */
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
+  app.set("trust proxy", 1);
   const db = deps.prisma ?? defaultPrisma;
   const checkDb = deps.checkDb ?? (() => checkDatabaseHealth(db));
   const corsOrigin =

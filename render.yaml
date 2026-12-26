@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: twiggy-genie-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:render
+    startCommand: npm run start:render
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: APP_PUBLIC_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: MCP_ENABLED
+        value: "true"
+      - key: MCP_BASE_URL
+        sync: false
+      - key: MCP_ALLOWED_ORIGINS
+        sync: false
+      - key: AI_PROVIDER
+        value: google
+      - key: AI_MODEL
+        value: gemini-2.5-flash
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: ORDER_SIMULATOR_ENABLED
+        value: "true"
+      - key: ORDER_SIMULATOR_MODE
+        value: demo
+      - key: DELIVERY_SPEED_KMPH
+        value: "20"
+      - key: WEATHER_ENABLED
+        value: "true"
+      - key: WEATHER_PROVIDER
+        value: open-meteo
+      - key: GROUP_ORDER_ENABLED
+        value: "true"

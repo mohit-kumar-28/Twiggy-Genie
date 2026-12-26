@@ -1,7 +1,7 @@
 # Twiggy Genie — Progress & Milestones
 
 ## Current Phase
-- **Phase 12 (12A–12F) — Complete Bonus Features**: Implemented Preference Memory (`verify:memory`), Hinglish NLU (`verify:hinglish`), Browser Voice Ordering (`verify:voice`), Collaborative Group Ordering (`verify:groups`), IST Time & Open-Meteo Weather Recommendations (`verify:context`), and Integrated Bonus Verification (`verify:bonus`). Live M6 LLM evaluation remains blocked by external Google AI Studio Free Tier quota (`BLOCKED_PROVIDER_QUOTA`). Stopping before Phase 13.
+- **Phase 13B & 13C — Neon PostgreSQL & Render Backend Preparation**: Neon production database migrated (7 migrations) and seeded (`120` restaurants, `3,000` dishes, `6` cities); Render Blueprint (`render.yaml`), `build:render`, `start:render`, `.node-version` (`22.14.0`), `trust proxy`, cross-site cookie support (`COOKIE_SAME_SITE`), and [docs/render-deployment.md](docs/render-deployment.md) complete. Stopping before Vercel frontend preparation / live deployment.
 
 ## Milestones (M1–M6)
 - **M1 — Foundation, Schema & Dataset Inspection**: Monorepo (`packages/shared`, `apps/server`, `apps/web`), PostgreSQL + Prisma schema/migrations, `GET /health`, dataset download & inspection (`docs/dataset.md`), CI, and reserved endpoints (`/mcp`). *(Phase 1 — Complete)*
