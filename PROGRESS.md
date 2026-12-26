@@ -1,7 +1,7 @@
 # Twiggy Genie — Progress & Milestones
 
 ## Current Phase
-- **Phase 13B & 13C — Neon PostgreSQL & Render Backend Preparation**: Neon production database migrated (7 migrations) and seeded (`120` restaurants, `3,000` dishes, `6` cities); Render Blueprint (`render.yaml`), `build:render`, `start:render`, `.node-version` (`22.14.0`), `trust proxy`, cross-site cookie support (`COOKIE_SAME_SITE`), and [docs/render-deployment.md](docs/render-deployment.md) complete. Stopping before Vercel frontend preparation / live deployment.
+- **Phase 13D — Connect Production Vercel Frontend to Render Backend**: Added [vercel.json](file:///c:/Users/BIT/Desktop/twiggy-genie/vercel.json) external rewrites (`/api/:path*`, `/health`, `/mcp`) + SPA fallback (`/(.*)` → `/index.html`), replaced hardcoded `localhost:4000` in `TokensPage.tsx` (`VITE_PUBLIC_MCP_URL`) and `GroupOrderPage.tsx` (same-origin `/api/groups/.../events`), updated `.env.example`, and created [docs/vercel-render-integration.md](file:///c:/Users/BIT/Desktop/twiggy-genie/docs/vercel-render-integration.md). Ready to commit & redeploy.
 
 ## Milestones (M1–M6)
 - **M1 — Foundation, Schema & Dataset Inspection**: Monorepo (`packages/shared`, `apps/server`, `apps/web`), PostgreSQL + Prisma schema/migrations, `GET /health`, dataset download & inspection (`docs/dataset.md`), CI, and reserved endpoints (`/mcp`). *(Phase 1 — Complete)*

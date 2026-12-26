@@ -26,7 +26,9 @@ export function GroupOrderPage() {
   useEffect(() => {
     void load();
     if (!groupId) return;
-    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
+    const apiBase = import.meta.env.VITE_API_BASE_URL
+      ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, "")
+      : "";
     const es = new EventSource(`${apiBase}/api/groups/${encodeURIComponent(groupId)}/events`, {
       withCredentials: true
     });

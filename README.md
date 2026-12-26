@@ -156,6 +156,7 @@ Authorization: Bearer <token>
 - [docs/contextual-recommendations.md](docs/contextual-recommendations.md) — IST meal-period & Open-Meteo weather suggestions
 - [docs/bonus-demo-script.md](docs/bonus-demo-script.md) — Bonus feature demonstration guide
 - [docs/render-deployment.md](docs/render-deployment.md) — Render Web Service & Neon production deployment guide
+- [docs/vercel-render-integration.md](docs/vercel-render-integration.md) — Vercel reverse proxy, SPA routing & Render integration
 - [docs/genie-web.md](docs/genie-web.md) — Genie 3-column chat UI, responsive drawers, live cart, and inline tracking
 - [docs/genie-streaming.md](docs/genie-streaming.md) — Fetch-SSE streaming endpoint, event contracts, and sanitization
 - [PROGRESS.md](PROGRESS.md) — Milestones M1–M6, guardrails G1–G3, and phase status

@@ -3,10 +3,17 @@ import { AlertTriangle, Check, Copy, KeyRound, PlugZap, Plus, Trash2, Wrench } f
 import { MCP_TOOL_NAMES } from "@twiggy-genie/shared";
 import { api, ApiClientError, type TokenMetadata } from "../lib/api";
 
-const MCP_ENDPOINT_DISPLAY = `${import.meta.env.VITE_API_BASE_URL
-  ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, "")
-  : "http://localhost:4000"
-  }/mcp`;
+const DEV_FALLBACK_MCP_URL = import.meta.env.PROD ? "" : "http://localhost:4000/mcp";
+
+const MCP_ENDPOINT_DISPLAY =
+  (import.meta.env.VITE_PUBLIC_MCP_URL
+    ? String(import.meta.env.VITE_PUBLIC_MCP_URL).trim()
+    : "") ||
+  (import.meta.env.VITE_API_BASE_URL
+    ? `${String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, "")}/mcp`
+    : typeof window !== "undefined" && import.meta.env.PROD
+      ? `${window.location.origin}/mcp`
+      : DEV_FALLBACK_MCP_URL);
 
 const SAFE_CLIENT_CONFIG = JSON.stringify(
   {
