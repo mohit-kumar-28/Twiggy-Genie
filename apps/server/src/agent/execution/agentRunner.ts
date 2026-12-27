@@ -398,6 +398,7 @@ export async function runGenieChatTurn(
     let latestOrder: Record<string, unknown> | null = null;
     let latestTracking: Record<string, unknown> | null = null;
     let latestRecommendations: GenieDisplayedDish[] | null = null;
+    const getLatestRecommendations = (): GenieDisplayedDish[] | null => latestRecommendations;
     let lastToolErrorCode: string | null = null;
     let lastNoResultReason: string | null = null;
 
@@ -1466,7 +1467,8 @@ export async function runGenieChatTurn(
       }
       const classified = classifyProviderError(err);
       // Case E: Provider failed AFTER authoritative search returned verified dishes — recover gracefully without claiming full LLM completion
-      if (latestRecommendations && latestRecommendations.length > 0) {
+      const recsOnFailure = getLatestRecommendations();
+      if (recsOnFailure && recsOnFailure.length > 0) {
         logGenieEvent({
           event: "genie_provider_error",
           correlationId,
@@ -1620,8 +1622,9 @@ export async function runGenieChatTurn(
     const searchFailedInTurn = toolTrace.some(
       (t) => t.toolName === "search_restaurants" && (t.status === "error" || t.status === "timed_out")
     );
+    const finalRecommendations = getLatestRecommendations();
     if (
-      (!latestRecommendations || latestRecommendations.length === 0) &&
+      (!finalRecommendations || finalRecommendations.length === 0) &&
       (searchFailedInTurn || lastNoResultReason) &&
       /\b(verified .* options|here are .* options|found these .* options|recommended options)\b/i.test(assistantMessage)
     ) {
@@ -1651,8 +1654,8 @@ export async function runGenieChatTurn(
 
     const persistedMetadata: Record<string, unknown> = {
       toolTrace,
-      ...(latestRecommendations && latestRecommendations.length > 0
-        ? { recommendations: latestRecommendations }
+      ...(finalRecommendations && finalRecommendations.length > 0
+        ? { recommendations: finalRecommendations }
         : {}),
       ...(latestPreview ? { orderPreview: latestPreview } : {}),
       ...(latestOrder ? { placedOrder: latestOrder } : {}),

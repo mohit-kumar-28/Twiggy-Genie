@@ -42,8 +42,8 @@ export function CartPage() {
           {cart && (
             <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }} data-testid="cart-location-subtitle">
               Delivering to{" "}
-              {cart.deliveryContext.addressLabel
-                ? `${cart.deliveryContext.addressLabel} · `
+              {cart.deliveryContext.label
+                ? `${cart.deliveryContext.label} · `
                 : ""}
               {cart.deliveryContext.city}
               {cart.deliveryContext.isApproximate ? " (City center reference)" : ""}

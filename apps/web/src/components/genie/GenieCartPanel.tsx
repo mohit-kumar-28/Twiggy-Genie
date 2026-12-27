@@ -68,6 +68,9 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
                 <FoodImage
                   dishName={item.dishName}
                   cuisine={cart.restaurant?.cuisine}
+                  vegType={item.vegType}
+                  jainFriendly={item.jainFriendly}
+                  knownAllergens={item.allergens}
                   width={42}
                   height={42}
                   className="genie-cart-item-img"

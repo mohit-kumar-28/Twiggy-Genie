@@ -27,7 +27,7 @@ export function CartItemRow({
           cuisine={cuisine}
           vegType={item.vegType}
           jainFriendly={item.jainFriendly}
-          knownAllergens={item.knownAllergens}
+          knownAllergens={item.allergens}
           width={56}
           height={56}
           className="cart-item-thumb"
