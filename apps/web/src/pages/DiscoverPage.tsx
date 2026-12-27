@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -10,6 +11,7 @@ import {
   MapPin,
   Plus,
   Search,
+  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   Utensils
@@ -18,7 +20,7 @@ import { SIX_CITIES, type City } from "@twiggy-genie/shared";
 import { DishDetailsModal } from "../components/DishDetailsModal";
 import { FilterDrawer, type DiscoveryFilterState } from "../components/FilterDrawer";
 import { RestaurantCard } from "../components/RestaurantCard";
-import { EmptyState, ErrorState, FoodImage, PriceDisplay, Skeleton } from "../components/ui";
+import { EmptyState, ErrorState, FoodImage, Modal, PriceDisplay, Skeleton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
@@ -76,6 +78,7 @@ export function DiscoverPage() {
   }));
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
 
   const [metadata, setMetadata] = useState<DiscoveryFiltersMetadata | null>(null);
   const [activeOrders, setActiveOrders] = useState<ActiveOrderSummary[]>([]);
@@ -248,16 +251,40 @@ export function DiscoverPage() {
   if (!auth) return null;
 
   const firstName = auth.user.name.split(" ")[0] || auth.user.name;
+  const activeAddress = addresses.find((a) => a.id === addressId);
+  const dietLabel =
+    auth.profile.diet === "veg"
+      ? "Vegetarian"
+      : auth.profile.diet === "jain"
+        ? "Jain"
+        : auth.profile.diet === "eggetarian"
+          ? "Eggetarian"
+          : "All cuisines";
+  const visibleCategories = DISCOVER_CATEGORIES.filter((cat) =>
+    cat.dietCompatible.includes(auth.profile.diet)
+  );
 
   return (
     <div className="discover-page">
-      {/* Greeting + Search Hero */}
+      {/* Compact Greeting + Location + Search Hero */}
       <section className="discover-hero">
         <div className="discover-top">
-          <div>
-            <p className="discover-kicker">
-              <MapPin size={14} aria-hidden="true" />
-              <span>Delivering in {city}</span>
+          <div className="discover-top-left">
+            <div className="discover-loc-weather-row">
+              <button
+                type="button"
+                className="discover-location-pill"
+                onClick={() => setLocationModalOpen(true)}
+                aria-label={`Change delivery location, currently ${activeAddress ? `${activeAddress.label} in ${city}` : city}`}
+                data-testid="discover-location-trigger"
+              >
+                <MapPin size={14} aria-hidden="true" />
+                <span>
+                  {activeAddress ? `${activeAddress.label} · ${city}` : city}
+                </span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+
               {contextBanner?.weatherAvailable && contextBanner.weather && (
                 <span className="discover-weather-pill">
                   <CloudSun size={13} aria-hidden="true" />
@@ -266,72 +293,33 @@ export function DiscoverPage() {
                   </span>
                 </span>
               )}
-            </p>
+            </div>
+
             <h1 className="discover-heading">
               {getTimeOfDayGreeting()}, {firstName}
             </h1>
-            <p className="muted" style={{ margin: "0.3rem 0 0", fontSize: "0.92rem" }}>
-              {auth.profile.diet === "veg"
-                ? "Vegetarian"
-                : auth.profile.diet === "jain"
-                  ? "Jain"
-                  : auth.profile.diet === "eggetarian"
-                    ? "Eggetarian"
-                    : "All cuisines"}{" "}
-              profile active
-              {auth.profile.budget !== null ? ` · Budget ₹${auth.profile.budget}` : ""}
-              {auth.profile.allergens.length > 0
-                ? ` · Excluding ${auth.profile.allergens.map((a) => a.replace(/_/g, " ")).join(", ")}`
-                : ""}
-              {isApproximate ? " · City center reference" : ""}
-            </p>
-          </div>
 
-          <div className="location-controls">
-            <label className="sr-only" htmlFor="discover-city">
-              Delivery City
-            </label>
-            <div className="input-icon-wrap">
-              <MapPin size={15} style={{ color: "var(--color-accent-text)" }} aria-hidden="true" />
-              <select
-                id="discover-city"
-                className="select"
-                value={city}
-                onChange={(e) => {
-                  setCity(e.target.value as City);
-                  setAddressId("");
-                  setPage(1);
-                }}
-              >
-                {SIX_CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+            <div className="discover-profile-summary-row">
+              <span className="muted" style={{ fontSize: "0.86rem" }}>
+                {dietLabel}
+                {auth.profile.budget !== null
+                  ? ` · Budget ₹${auth.profile.budget.toLocaleString("en-IN")}`
+                  : ""}
+                {isApproximate ? " · City center reference" : ""}
+              </span>
+              {auth.profile.allergens.length > 0 && (
+                <Link
+                  to="/profile"
+                  className="discover-allergy-chip"
+                  title="Saved allergen restrictions are automatically enforced"
+                >
+                  <ShieldAlert size={12} aria-hidden="true" />
+                  <span>
+                    Avoiding {auth.profile.allergens.map((a) => a.replace(/_/g, " ")).join(", ")}
+                  </span>
+                </Link>
+              )}
             </div>
-
-            {addresses.length > 0 && (
-              <select
-                aria-label="Saved delivery address"
-                className="select"
-                value={addressId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setAddressId(nextId);
-                  setPage(1);
-                  const found = addresses.find((a) => a.id === nextId);
-                  if (found) setCity(found.city as City);
-                }}
-              >
-                <option value="">City Reference ({city})</option>
-                {addresses.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label}: {a.city}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
         </div>
 
@@ -342,30 +330,35 @@ export function DiscoverPage() {
               className="search-input"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search for dishes, restaurants or cuisines"
-              aria-label="Search dishes or restaurants"
+              placeholder="Search food or restaurants"
+              aria-label="Search food or restaurants"
             />
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary discover-search-submit">
             Search
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary discover-filters-btn"
             onClick={() => setDrawerOpen(true)}
+            aria-label={`Open filters${activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ""}`}
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
-            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+            <span className="discover-filters-label">
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </span>
           </button>
         </form>
 
-        {/* Genie Promo Banner */}
+        {/* Compact Genie Assistant Strip */}
         <div className="discover-genie-banner">
           <div className="discover-genie-banner-copy">
             <span className="discover-genie-badge">
-              <Sparkles size={14} aria-hidden="true" /> Genie Assistant
+              <Sparkles size={13} aria-hidden="true" /> Genie AI
             </span>
-            <strong>Not sure what to pick? Tell Genie your spice level, ETA, or budget.</strong>
+            <span className="discover-genie-text">
+              Not sure what to order? Ask Genie by craving, spice heat, or budget.
+            </span>
           </div>
           <Link to="/genie" className="btn btn-primary btn-sm">
             <span>Ask Genie</span>
@@ -404,7 +397,7 @@ export function DiscoverPage() {
       <section>
         <div className="section-head">
           <div>
-            <h2 className="section-title">Browse by Craving</h2>
+            <h2 className="section-title">What&apos;s on your mind?</h2>
           </div>
           <div className="carousel-arrows">
             <button
@@ -426,14 +419,14 @@ export function DiscoverPage() {
           </div>
         </div>
 
-        <div ref={catRailRef} className="category-rail compact">
-          {DISCOVER_CATEGORIES.map((cat) => {
+        <div ref={catRailRef} className="category-rail compact" data-testid="discover-category-rail">
+          {visibleCategories.map((cat) => {
             const active = cat.filterType === "cuisine" && filters.cuisine === cat.filterValue;
             return (
               <button
                 key={cat.id}
                 type="button"
-                className={`category-tile compact ${active ? "active" : ""}`}
+                className={`category-tile compact round-cat ${active ? "active" : ""}`}
                 onClick={() => {
                   if (cat.filterType === "cuisine") {
                     setPage(1);
@@ -446,7 +439,7 @@ export function DiscoverPage() {
                   }
                 }}
               >
-                <div className="category-tile-img">
+                <div className="category-tile-img round">
                   <img src={cat.imageSrc} alt={cat.label} width={88} height={88} loading="lazy" />
                 </div>
                 <strong className="category-tile-title">{cat.label}</strong>
@@ -456,8 +449,8 @@ export function DiscoverPage() {
         </div>
       </section>
 
-      {/* Cuisines + Quick Filter Chips */}
-      <section style={{ display: "grid", gap: "0.75rem" }}>
+      {/* Cuisines + Prioritized Quick Filter Chips */}
+      <section style={{ display: "grid", gap: "0.65rem" }}>
         {metadata && metadata.cuisines.length > 0 && (
           <div className="cuisine-strip">
             <button
@@ -468,7 +461,7 @@ export function DiscoverPage() {
                 setFilters((f) => ({ ...f, cuisine: "" }));
               }}
             >
-              All Cuisines
+              All cuisines
             </button>
             {metadata.cuisines.map((c) => (
               <button
@@ -487,13 +480,13 @@ export function DiscoverPage() {
           </div>
         )}
 
-        <div className="chip-group">
+        <div className="chip-group discover-quick-chips">
           <button
             type="button"
             className={`chip ${filters.openOnly ? "selected" : ""}`}
             onClick={() => { setPage(1); setFilters((f) => ({ ...f, openOnly: !f.openOnly })); }}
           >
-            Open Now
+            Open now
           </button>
           <button
             type="button"
@@ -507,7 +500,7 @@ export function DiscoverPage() {
             className={`chip ${filters.diet === "jain" ? "selected" : ""}`}
             onClick={() => { setPage(1); setFilters((f) => ({ ...f, diet: f.diet === "jain" ? "" : "jain" })); }}
           >
-            Jain-Friendly
+            Jain
           </button>
           <button
             type="button"
@@ -521,7 +514,7 @@ export function DiscoverPage() {
             className={`chip ${filters.maxEta === "30" ? "selected" : ""}`}
             onClick={() => { setPage(1); setFilters((f) => ({ ...f, maxEta: f.maxEta === "30" ? "" : "30" })); }}
           >
-            Ready in under 30m
+            Fast delivery
           </button>
           <button
             type="button"
@@ -529,20 +522,6 @@ export function DiscoverPage() {
             onClick={() => { setPage(1); setFilters((f) => ({ ...f, minRating: f.minRating === "4" ? "" : "4" })); }}
           >
             Rating 4+
-          </button>
-          <button
-            type="button"
-            className={`chip ${filters.minSpice === "4" ? "selected" : ""}`}
-            onClick={() => { setPage(1); setFilters((f) => ({ ...f, minSpice: f.minSpice === "4" ? "" : "4", maxSpice: "" })); }}
-          >
-            Spicy
-          </button>
-          <button
-            type="button"
-            className={`chip ${filters.maxSpice === "2" ? "selected" : ""}`}
-            onClick={() => { setPage(1); setFilters((f) => ({ ...f, maxSpice: f.maxSpice === "2" ? "" : "2", minSpice: "" })); }}
-          >
-            Mild
           </button>
           {activeFilterCount > 0 && (
             <button
@@ -553,7 +532,7 @@ export function DiscoverPage() {
                 setFilters(INITIAL_FILTERS);
               }}
             >
-              Clear Optional Filters
+              Reset filters
             </button>
           )}
         </div>
@@ -786,6 +765,76 @@ export function DiscoverPage() {
           setFilters(INITIAL_FILTERS);
         }}
       />
+
+      <Modal
+        open={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        title="Choose delivery location"
+        subtitle="Select your active city or saved delivery address."
+        testId="discover-location-modal"
+      >
+        <div style={{ display: "grid", gap: "1rem" }}>
+          <div className="field">
+            <label htmlFor="discover-city">Delivery City</label>
+            <select
+              id="discover-city"
+              className="select"
+              value={city}
+              onChange={(e) => {
+                setCity(e.target.value as City);
+                setAddressId("");
+                setPage(1);
+                setLocationModalOpen(false);
+              }}
+            >
+              {SIX_CITIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {addresses.length > 0 && (
+            <div style={{ display: "grid", gap: "0.5rem" }}>
+              <span className="muted" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
+                Saved delivery addresses
+              </span>
+              {addresses.map((a) => {
+                const selected = addressId === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`location-sheet-addr ${selected ? "selected" : ""}`}
+                    onClick={() => {
+                      setAddressId(a.id);
+                      setCity(a.city as City);
+                      setPage(1);
+                      setLocationModalOpen(false);
+                    }}
+                  >
+                    <div>
+                      <strong>{a.label} · {a.city}</strong>
+                      <div className="muted" style={{ fontSize: "0.82rem" }}>{a.addressLine}</div>
+                    </div>
+                    {selected && <span className="badge-default">Active</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "0.5rem", borderTop: "1px solid var(--color-border)" }}>
+            <Link to="/addresses" className="btn btn-secondary btn-sm" onClick={() => setLocationModalOpen(false)}>
+              Manage addresses
+            </Link>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setLocationModalOpen(false)}>
+              Done
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <DishDetailsModal
         dish={selectedDish?.dish ?? null}

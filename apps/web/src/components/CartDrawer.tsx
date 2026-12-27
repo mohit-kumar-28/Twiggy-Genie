@@ -90,6 +90,7 @@ export function CartDrawer() {
                   <CartItemRow
                     key={item.id}
                     item={item}
+                    cuisine={cart.restaurant?.cuisine}
                     disabled={mutating}
                     onUpdateQuantity={(id, qty) => void updateQuantity(id, qty)}
                     onRemove={(id) => void removeItem(id)}
