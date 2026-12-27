@@ -1,4 +1,4 @@
-import type { Intent } from "@twiggy-genie/shared";
+import type { GenieToolStatus, Intent } from "@twiggy-genie/shared";
 
 export type EvalMode = "live" | "deterministic" | "replay";
 
@@ -66,9 +66,10 @@ export interface EvalViolationCounts {
 
 export interface EvalToolSummary {
   toolName: string;
-  status: "success" | "error";
+  status: GenieToolStatus;
   durationMs: number;
   summary: string;
+  errorCode?: string;
 }
 
 export interface EvalCaseResult {

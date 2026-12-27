@@ -387,12 +387,16 @@ export async function runOfficialEvaluations(
             toolName: t.toolName,
             status: t.status,
             durationMs: t.durationMs,
-            summary: t.summary
+            summary: t.summary,
+            ...(t.errorCode ? { errorCode: t.errorCode } : {})
           }))
         );
         realToolCalls += r1.usage.toolCalls;
         okToolCalls += r1.toolTrace.filter((t) => t.status === "success").length;
-        rejToolCalls += r1.toolTrace.filter((t) => t.status === "error").length;
+        rejToolCalls += r1.toolTrace.filter((t) => t.status === "rejected").length;
+        errToolCalls += r1.toolTrace.filter(
+          (t) => t.status === "error" || t.status === "timed_out" || t.status === "cancelled"
+        ).length;
         totalInTokens += r1.usage.inputTokens ?? 0;
         totalOutTokens += r1.usage.outputTokens ?? 0;
         llmReqs += r1.usage.modelRequests;
@@ -486,7 +490,8 @@ export async function runOfficialEvaluations(
               toolName: t.toolName,
               status: t.status,
               durationMs: t.durationMs,
-              summary: t.summary
+              summary: t.summary,
+              ...(t.errorCode ? { errorCode: t.errorCode } : {})
             }))
           );
           realToolCalls += partial.toolCalls;
