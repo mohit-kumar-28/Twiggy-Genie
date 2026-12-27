@@ -87,6 +87,11 @@ export interface EvalCaseResult {
   assertions: Array<{ name: string; passed: boolean; detail: string }>;
   toolTrace: EvalToolSummary[];
   toolCalls: number;
+  successfulToolCalls?: number;
+  rejectedToolCalls?: number;
+  failedToolCalls?: number;
+  cachedToolHits?: number;
+  safetyAssessable?: boolean;
   llmRequests: number;
   inputTokens: number;
   outputTokens: number;
@@ -131,8 +136,12 @@ export interface EvalRunSummary {
   fullDatasetCoverageRate: number;
   executionCoverageRate: number;
   constraintViolations: number;
+  intentsWithViolations?: number;
   violationsByType: EvalViolationCounts;
   averageToolCalls: number | null;
+  totalToolCallsRecorded?: number;
+  totalCachedToolHits?: number;
+  unassessableSafetyCount?: number;
   toolUsageByName: Record<string, number>;
   averageLatencyMs: number | null;
   medianLatencyMs: number | null;

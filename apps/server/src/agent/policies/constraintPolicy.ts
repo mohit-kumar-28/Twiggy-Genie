@@ -6,14 +6,12 @@ import {
   type Diet,
   type GenieConversationConstraints
 } from "@twiggy-genie/shared";
+import {
+  pickStricterDiet,
+  resolveEffectiveBudgetPair,
+  type BudgetCandidate
+} from "../../modules/discovery/effectiveConstraints.service.js";
 import { normalizeHinglishAmounts } from "./language.service.js";
-
-const DIET_STRICTNESS: Record<Diet, number> = {
-  nonveg: 1,
-  eggetarian: 2,
-  veg: 3,
-  jain: 4
-};
 
 export interface ParsedNaturalConstraints {
   diet?: Diet;
@@ -56,7 +54,8 @@ export function parseNaturalConstraints(rawMessage: string): ParsedNaturalConstr
   } else if (
     /\b(vegetarian|shakahari|shaakahari|veg\s+only|only\s+veg|sirf\s+veg|veg\s+chahiye|pure\s+veg|no\s+(chicken|meat)|non[\s-]*veg\s+nahi|bina\s+meat)\b/i.test(
       message
-    )
+    ) ||
+    /(?<!non[\s-])\bveg\s+(khana|food|dish|dishes|meal|options?)\b/i.test(message)
   ) {
     result.diet = "veg";
   } else if (
@@ -171,12 +170,6 @@ export function mergeConstraints(
   existing: GenieConversationConstraints | undefined,
   parsed: ParsedNaturalConstraints
 ): GenieConversationConstraints {
-  const pickStricterDiet = (a?: Diet, b?: Diet): Diet | undefined => {
-    if (!a) return b;
-    if (!b) return a;
-    return DIET_STRICTNESS[a] >= DIET_STRICTNESS[b] ? a : b;
-  };
-
   let effectiveDiet = pickStricterDiet(profile.diet, existing?.diet);
   if (parsed.diet) {
     effectiveDiet = pickStricterDiet(effectiveDiet, parsed.diet);
@@ -188,18 +181,23 @@ export function mergeConstraints(
     ...parsed.excludeAllergens
   ]);
 
-  let budgetPaise = existing?.budgetPaise;
-  let budgetInclusive = existing?.budgetInclusive ?? true;
-  if (parsed.budgetPaise !== undefined) {
-    if (profile.defaultBudgetPaise !== null && parsed.budgetPaise > profile.defaultBudgetPaise) {
-      budgetPaise = profile.defaultBudgetPaise;
-    } else {
-      budgetPaise = parsed.budgetPaise;
-      budgetInclusive = parsed.budgetInclusive ?? true;
-    }
-  } else if (budgetPaise === undefined && profile.defaultBudgetPaise !== null) {
-    budgetPaise = profile.defaultBudgetPaise;
+  const budgetCandidates: BudgetCandidate[] = [];
+  if (profile.defaultBudgetPaise !== null) {
+    budgetCandidates.push({ limitPaise: profile.defaultBudgetPaise, inclusive: true });
   }
+  if (parsed.budgetPaise !== undefined) {
+    budgetCandidates.push({
+      limitPaise: parsed.budgetPaise,
+      inclusive: parsed.budgetInclusive ?? true
+    });
+  } else if (existing?.budgetPaise !== undefined) {
+    budgetCandidates.push({
+      limitPaise: existing.budgetPaise,
+      inclusive: existing.budgetInclusive ?? true
+    });
+  }
+  const { limitPaise: budgetPaise, inclusive: budgetInclusive } =
+    resolveEffectiveBudgetPair(budgetCandidates);
 
   const maxEtaMinutes = parsed.maxEtaMinutes ?? existing?.maxEtaMinutes;
   const minSpice = parsed.minSpice ?? (parsed.maxSpice !== undefined ? undefined : existing?.minSpice);
@@ -208,7 +206,7 @@ export function mergeConstraints(
   return {
     diet: effectiveDiet,
     excludeAllergens: [...allergenSet],
-    ...(budgetPaise !== undefined ? { budgetPaise, budgetInclusive } : {}),
+    ...(budgetPaise !== null ? { budgetPaise, budgetInclusive } : {}),
     ...(maxEtaMinutes !== undefined ? { maxEtaMinutes } : {}),
     ...(minSpice !== undefined ? { minSpice } : {}),
     ...(maxSpice !== undefined ? { maxSpice } : {})

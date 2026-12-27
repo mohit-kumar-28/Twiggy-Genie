@@ -1,0 +1,14 @@
+{
+  "runId": "eval_live_2026-12-26T20-02-52-021Z",
+  "mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "datasetChecksum": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+  "completedIds": [
+    2,
+    5,
+    6,
+    7,
+    8
+  ],
+  "updatedAt": "2026-12-26T20:21:06.071Z"
+}

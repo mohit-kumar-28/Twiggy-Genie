@@ -537,6 +537,30 @@ export const preferencesApi = {
       method: "POST",
       body: JSON.stringify({ confirm: true })
     });
+  },
+  addFavoriteRestaurant(restaurantId: string) {
+    return requestJson<{ id: string }>("/api/preferences/favorites/restaurants", {
+      method: "POST",
+      body: JSON.stringify({ restaurantId })
+    });
+  },
+  removeFavoriteRestaurant(restaurantId: string) {
+    return requestJson<{ success: boolean }>(
+      `/api/preferences/favorites/restaurants/${encodeURIComponent(restaurantId)}`,
+      { method: "DELETE" }
+    );
+  },
+  addFavoriteDish(dishId: string) {
+    return requestJson<{ id: string }>("/api/preferences/favorites/dishes", {
+      method: "POST",
+      body: JSON.stringify({ dishId })
+    });
+  },
+  removeFavoriteDish(dishId: string) {
+    return requestJson<{ success: boolean }>(
+      `/api/preferences/favorites/dishes/${encodeURIComponent(dishId)}`,
+      { method: "DELETE" }
+    );
   }
 };
 

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Clock, Flame, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Clock, SlidersHorizontal } from "lucide-react";
 import { SIX_CITIES, type Allergen, type City, type Diet, type SortBy } from "@twiggy-genie/shared";
+import { DishCard } from "../components/DishCard";
+import { DishDetailsModal } from "../components/DishDetailsModal";
 import { FilterDrawer, type DiscoveryFilterState } from "../components/FilterDrawer";
 import { RestaurantCard } from "../components/RestaurantCard";
+import { Chip, EmptyState, ErrorState, SearchInput, Skeleton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { useCart } from "../context/CartContext";
 import {
   ApiClientError,
   discoveryApi,
@@ -13,9 +15,11 @@ import {
   type RestaurantSummaryView
 } from "../lib/api";
 
+const RECENT_SEARCHES_KEY = "twiggy_recent_searches";
+const POPULAR_TERMS = ["Paneer", "Biryani", "Dosa", "Noodles", "Khichdi", "Chaat"];
+
 export function SearchPage() {
   const { auth } = useAuth();
-  const { addItem, mutating } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [queryInput, setQueryInput] = useState(searchParams.get("query") ?? "");
@@ -25,6 +29,14 @@ export function SearchPage() {
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [cuisines, setCuisines] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [filters, setFilters] = useState<DiscoveryFilterState>(() => ({
     cuisine: searchParams.get("cuisine") ?? "",
@@ -49,21 +61,41 @@ export function SearchPage() {
       }
     >
   >([]);
+  const [selectedDish, setSelectedDish] = useState<{
+    dish: DishView;
+    cuisine: string;
+    restaurantName: string;
+    restaurantOpen: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(queryInput), 300);
+    const timer = setTimeout(() => {
+      const cleaned = queryInput.trim();
+      setDebouncedQuery(cleaned);
+      if (cleaned.length >= 2) {
+        setRecentSearches((prev) => {
+          const next = [cleaned, ...prev.filter((x) => x.toLowerCase() !== cleaned.toLowerCase())].slice(0, 5);
+          try {
+            localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    }, 300);
     return () => clearTimeout(timer);
   }, [queryInput]);
 
   useEffect(() => {
-    discoveryApi.getFilters(city).then((res) => setCuisines(res.cuisines)).catch(() => {});
+    discoveryApi.getFilters(city).then((res) => setCuisines(res.cuisines)).catch(() => { });
   }, [city]);
 
   useEffect(() => {
     const nextParams = new URLSearchParams();
-    if (debouncedQuery.trim()) nextParams.set("query", debouncedQuery.trim());
+    if (debouncedQuery) nextParams.set("query", debouncedQuery);
     nextParams.set("city", city);
     if (filters.cuisine) nextParams.set("cuisine", filters.cuisine);
     if (filters.diet) nextParams.set("diet", filters.diet);
@@ -81,13 +113,15 @@ export function SearchPage() {
     setSearchParams(nextParams, { replace: true });
   }, [debouncedQuery, city, filters, setSearchParams]);
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
 
     const commonParams = {
-      query: debouncedQuery.trim() || undefined,
+      query: debouncedQuery || undefined,
       city,
       cuisine: filters.cuisine || undefined,
       diet: filters.diet || undefined,
@@ -119,7 +153,9 @@ export function SearchPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, city, filters]);
+  }, [debouncedQuery, city, filters, reloadKey]);
+
+  const runSearch = () => setReloadKey((k) => k + 1);
 
   if (!auth) return null;
 
@@ -143,19 +179,24 @@ export function SearchPage() {
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
-      <section className="card" style={{ display: "grid", gap: "0.9rem" }}>
-        <h1 style={{ margin: 0, fontSize: "1.45rem" }}>Search Restaurants &amp; Dishes</h1>
-        <div className="search-bar-row">
-          <div className="search-input-wrap">
-            <Search size={18} color="#6b7280" />
-            <input
-              className="search-input"
-              value={queryInput}
-              onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="Search Paneer, Biryani, South Indian..."
-              aria-label="Global search"
-            />
+      <section className="card" style={{ display: "grid", gap: "0.95rem" }}>
+        <div className="section-head" style={{ marginBottom: 0 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.8rem)" }}>Search Restaurants &amp; Dishes</h1>
+            <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.88rem" }}>
+              Saved {auth.profile.diet} &amp; allergen rules remain active on every search.
+            </p>
           </div>
+        </div>
+
+        <div className="search-bar-row">
+          <SearchInput
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
+            onClear={() => setQueryInput("")}
+            placeholder="Search Paneer, Biryani, South Indian..."
+            aria-label="Global search"
+          />
           <select
             aria-label="Search city"
             className="select"
@@ -177,31 +218,86 @@ export function SearchPage() {
             Clear Optional
           </button>
         </div>
+
+        {/* Popular & Recent Suggestion Chips */}
+        <div className="search-suggestions-row">
+          <span className="muted" style={{ fontSize: "0.8rem", fontWeight: 600 }}>Popular:</span>
+          {POPULAR_TERMS.map((term) => (
+            <Chip
+              key={term}
+              active={queryInput.toLowerCase() === term.toLowerCase()}
+              onClick={() => setQueryInput(term)}
+            >
+              {term}
+            </Chip>
+          ))}
+          {recentSearches.length > 0 && (
+            <>
+              <span className="muted" style={{ fontSize: "0.8rem", fontWeight: 600, marginLeft: "0.35rem" }}>
+                <Clock size={12} style={{ verticalAlign: "middle" }} /> Recent:
+              </span>
+              {recentSearches.map((term) => (
+                <Chip key={term} onClick={() => setQueryInput(term)}>
+                  {term}
+                </Chip>
+              ))}
+            </>
+          )}
+        </div>
+
+        {/* Active Filter Chips */}
+        {(filters.cuisine || filters.diet || filters.maxPrice || filters.maxEta || filters.openOnly) && (
+          <div className="chip-group">
+            {filters.cuisine && (
+              <Chip active onRemove={() => setFilters((f) => ({ ...f, cuisine: "" }))}>
+                Cuisine: {filters.cuisine}
+              </Chip>
+            )}
+            {filters.diet && (
+              <Chip active onRemove={() => setFilters((f) => ({ ...f, diet: "" }))}>
+                Diet: {filters.diet}
+              </Chip>
+            )}
+            {filters.maxPrice && (
+              <Chip active onRemove={() => setFilters((f) => ({ ...f, maxPrice: "" }))}>
+                Max ₹{filters.maxPrice}
+              </Chip>
+            )}
+            {filters.maxEta && (
+              <Chip active onRemove={() => setFilters((f) => ({ ...f, maxEta: "" }))}>
+                Under {filters.maxEta}m
+              </Chip>
+            )}
+            {filters.openOnly && (
+              <Chip active onRemove={() => setFilters((f) => ({ ...f, openOnly: false }))}>
+                Open Only
+              </Chip>
+            )}
+          </div>
+        )}
       </section>
 
-      {error && (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={runSearch} />}
 
       {loading ? (
         <div className="restaurant-grid">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="skeleton-card" aria-hidden="true" />
+            <div key={n} className="card" style={{ display: "grid", gap: "0.75rem" }}>
+              <Skeleton height={150} radius="12px" />
+              <Skeleton height={18} width="65%" />
+            </div>
           ))}
         </div>
       ) : restaurants.length === 0 && dishes.length === 0 ? (
-        <div className="card" style={{ textAlign: "center" }}>
-          <h2 style={{ marginTop: 0 }}>No dishes match all your current preferences.</h2>
-          <p className="muted">
-            Try increasing the delivery time limit, adjusting the spice preference, or changing the
-            selected cuisine.
-          </p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={resetOptional}>
-            Clear Optional Filters
-          </button>
-        </div>
+        <EmptyState
+          title="No dishes match all your current preferences."
+          description="Try increasing the delivery time limit, adjusting the spice preference, or changing the selected cuisine."
+          action={
+            <button type="button" className="btn btn-primary btn-sm" onClick={resetOptional}>
+              Clear Optional Filters
+            </button>
+          }
+        />
       ) : (
         <>
           <section>
@@ -215,50 +311,23 @@ export function SearchPage() {
 
           <section>
             <h2 className="section-title">Matching Dishes ({dishes.length})</h2>
-            <div className="card-list">
+            <div className="menu-dish-grid">
               {dishes.map((d) => (
-                <div
+                <DishCard
                   key={d.id}
-                  className="card"
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}
-                >
-                  <Link
-                    to={`/restaurants/${encodeURIComponent(d.restaurant.id)}`}
-                    style={{ color: "inherit", textDecoration: "none", flex: "1 1 240px" }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                      <span className={`tag-diet ${d.vegType}`}>{d.vegType.toUpperCase()}</span>
-                      {d.jainFriendly && <span className="tag-diet jain">Jain</span>}
-                      <strong>{d.name}</strong>
-                    </div>
-                    <p className="muted" style={{ margin: "0.25rem 0" }}>
-                      {d.restaurant.name} · {d.restaurant.cuisine} · {d.restaurant.distanceKm.toFixed(1)} km
-                    </p>
-                    <div className="restaurant-meta">
-                      <span>
-                        <Flame size={13} color="#ff6b35" /> {d.spiceLabel}
-                      </span>
-                      <span>
-                        <Clock size={13} /> {d.estimatedDeliveryMinutes} min
-                      </span>
-                      <span>
-                        <Star size={13} color="#d97706" /> {d.rating.toFixed(1)}
-                      </span>
-                    </div>
-                  </Link>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                    <strong style={{ fontSize: "1.05rem", color: "#ff6b35" }}>₹{d.price}</strong>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={mutating || !d.isAvailable || !d.restaurant.isOpen}
-                      onClick={() => void addItem({ dishId: d.id, quantity: 1 })}
-                    >
-                      <Plus size={14} />
-                      <span>Add</span>
-                    </button>
-                  </div>
-                </div>
+                  dish={d}
+                  cuisine={d.restaurant.cuisine}
+                  restaurantName={`${d.restaurant.name} · ${d.restaurant.distanceKm.toFixed(1)} km`}
+                  restaurantOpen={d.restaurant.isOpen}
+                  onSelectDetails={(chosen) =>
+                    setSelectedDish({
+                      dish: chosen,
+                      cuisine: d.restaurant.cuisine,
+                      restaurantName: d.restaurant.name,
+                      restaurantOpen: d.restaurant.isOpen
+                    })
+                  }
+                />
               ))}
             </div>
           </section>
@@ -274,6 +343,14 @@ export function SearchPage() {
         filters={filters}
         onApply={setFilters}
         onReset={resetOptional}
+      />
+
+      <DishDetailsModal
+        dish={selectedDish?.dish ?? null}
+        cuisine={selectedDish?.cuisine}
+        restaurantName={selectedDish?.restaurantName}
+        restaurantOpen={selectedDish?.restaurantOpen}
+        onClose={() => setSelectedDish(null)}
       />
     </div>
   );

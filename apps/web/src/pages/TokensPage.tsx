@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Check, Copy, KeyRound, PlugZap, Plus, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, Check, Copy, KeyRound, PlugZap, Plus, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { MCP_TOOL_NAMES } from "@twiggy-genie/shared";
+import { Alert, Badge, ConfirmDialog, Skeleton } from "../components/ui";
 import { api, ApiClientError, type TokenMetadata } from "../lib/api";
 
 const DEV_FALLBACK_MCP_URL = import.meta.env.PROD ? "" : "http://localhost:4000/mcp";
@@ -30,6 +31,17 @@ const SAFE_CLIENT_CONFIG = JSON.stringify(
   null,
   2
 );
+
+const MANDATORY_MCP_SET = new Set<string>([
+  "search_restaurants",
+  "get_menu",
+  "add_to_cart",
+  "view_cart",
+  "preview_order",
+  "place_order",
+  "track_order",
+  "cancel_order"
+]);
 
 export function TokensPage() {
   const [tokens, setTokens] = useState<TokenMetadata[]>([]);
@@ -152,10 +164,11 @@ export function TokensPage() {
         })
       });
       const listRaw = await listRes.text();
-      const jsonLine = listRaw
-        .split("\n")
-        .find((l) => l.startsWith("data:"))
-        ?.replace(/^data:\s*/, "") ?? listRaw;
+      const jsonLine =
+        listRaw
+          .split("\n")
+          .find((l) => l.startsWith("data:"))
+          ?.replace(/^data:\s*/, "") ?? listRaw;
       const parsed = JSON.parse(jsonLine) as {
         result?: { tools?: Array<{ name: string }> };
       };
@@ -186,26 +199,36 @@ export function TokensPage() {
     }
   };
 
+  const mandatoryTools = MCP_TOOL_NAMES.filter((t) => MANDATORY_MCP_SET.has(t));
+  const optionalTools = MCP_TOOL_NAMES.filter((t) => !MANDATORY_MCP_SET.has(t));
+
   return (
     <div className="narrow" style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: "1.5rem" }}>MCP Connection &amp; Bearer Tokens</h1>
-        <p className="muted" style={{ marginTop: "0.35rem" }}>
-          Connect external MCP clients (Official MCP Inspector, Cursor, or custom SDK agents) to
-          your Twiggy Genie account over Streamable HTTP.
-        </p>
+      <div className="section-head" style={{ marginBottom: 0 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.8rem)" }}>
+            MCP Connection &amp; Bearer Tokens
+          </h1>
+          <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>
+            Connect external MCP clients (Official MCP Inspector, Cursor, or custom SDK agents) to
+            your Twiggy Genie account over Streamable HTTP.
+          </p>
+        </div>
+        <Badge tone="primary">
+          <ShieldCheck size={12} /> Bearer-Only Auth
+        </Badge>
       </div>
 
-      {error && (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Alert variant="error">{error}</Alert>}
 
-      <section className="card" data-testid="mcp-connection-card" style={{ display: "grid", gap: "0.85rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+      <section
+        className="card"
+        data-testid="mcp-connection-card"
+        style={{ display: "grid", gap: "0.95rem", gridTemplateColumns: "minmax(0, 1fr)" }}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Remote MCP Endpoint</h2>
-          <span className="badge-default">Streamable HTTP</span>
+          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Remote MCP Endpoint</h2>
+          <Badge tone="success">Streamable HTTP</Badge>
         </div>
 
         <div className="token-box">
@@ -220,39 +243,43 @@ export function TokensPage() {
           </button>
         </div>
 
-        <div>
-          <strong style={{ fontSize: "0.88rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-            <Wrench size={14} /> Available MCP Tools ({MCP_TOOL_NAMES.length})
-          </strong>
-          <div className="chip-group" style={{ marginTop: "0.5rem" }} data-testid="mcp-tools-chips">
-            {MCP_TOOL_NAMES.map((tool) => (
-              <span key={tool} className="tag-soft">
-                {tool}
-              </span>
-            ))}
+        <div data-testid="mcp-tools-chips" style={{ display: "grid", gap: "0.55rem" }}>
+          <div>
+            <strong style={{ fontSize: "0.86rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+              <Wrench size={14} /> Core Mandatory Tools ({mandatoryTools.length})
+            </strong>
+            <div className="chip-group" style={{ marginTop: "0.45rem" }}>
+              {mandatoryTools.map((tool) => (
+                <span key={tool} className="tag-soft">
+                  {tool}
+                </span>
+              ))}
+            </div>
           </div>
+          {optionalTools.length > 0 && (
+            <div>
+              <strong style={{ fontSize: "0.82rem", color: "var(--color-text-secondary)" }}>
+                Additional Helper Tools ({optionalTools.length})
+              </strong>
+              <div className="chip-group" style={{ marginTop: "0.35rem" }}>
+                {optionalTools.map((tool) => (
+                  <span key={tool} className="tag-soft">
+                    {tool}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div style={{ minWidth: 0 }}>
-          <strong style={{ fontSize: "0.88rem" }}>Example Client Configuration</strong>
-          <pre
-            style={{
-              margin: "0.4rem 0 0",
-              padding: "0.75rem",
-              borderRadius: "10px",
-              background: "var(--bg)",
-              border: "1px solid var(--border)",
-              fontSize: "0.78rem",
-              overflowX: "auto"
-            }}
-          >
-            {SAFE_CLIENT_CONFIG}
-          </pre>
+          <strong style={{ fontSize: "0.88rem" }}>Client Configuration (Placeholder Token)</strong>
+          <pre className="mcp-config-pre">{SAFE_CLIENT_CONFIG}</pre>
         </div>
 
         <div style={{ display: "grid", gap: "0.5rem" }}>
           <label htmlFor="mcp-test-token" style={{ fontSize: "0.88rem", fontWeight: 600 }}>
-            Test Connection (in-memory only, never stored)
+            Test Connection (in-memory only, never stored in browser storage)
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
             <input
@@ -287,8 +314,8 @@ export function TokensPage() {
         </div>
       </section>
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>Create New Token</h2>
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: "1.08rem" }}>Create New Token</h2>
         <form
           onSubmit={(e) => void handleCreate(e)}
           style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}
@@ -310,12 +337,10 @@ export function TokensPage() {
 
         {generatedToken && (
           <div style={{ marginTop: "1rem", display: "grid", gap: "0.6rem" }}>
-            <div className="alert alert-info">
-              <AlertTriangle size={16} />
-              <span>
-                Copy this token now. For your security, it will never be shown again.
-              </span>
-            </div>
+            <Alert variant="warning">
+              <AlertTriangle size={16} style={{ verticalAlign: "middle" }} /> Copy this token now. It
+              is stored server-side as a SHA-256 digest and will never be shown again.
+            </Alert>
             <div className="token-box">
               <span data-testid="generated-token-value">{generatedToken}</span>
               <button
@@ -329,44 +354,34 @@ export function TokensPage() {
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>Your Tokens</h2>
+      <section className="card">
+        <h2 style={{ marginTop: 0, fontSize: "1.08rem" }}>Your Tokens</h2>
         {loading ? (
-          <p className="muted">Loading tokens...</p>
+          <Skeleton height={72} />
         ) : tokens.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "1rem 0" }}>
-            <KeyRound size={24} color="#ff6b35" />
-            <p className="muted">No personal MCP tokens created yet.</p>
+          <div style={{ textAlign: "center", padding: "1.25rem 0" }}>
+            <KeyRound size={26} style={{ color: "var(--color-accent-text)" }} />
+            <p className="muted" style={{ marginBottom: 0 }}>No personal MCP tokens created yet.</p>
           </div>
         ) : (
           <div className="card-list">
             {tokens.map((tok) => (
-              <div
-                key={tok.id}
-                style={{
-                  border: "1px solid var(--border)",
-                  borderRadius: "12px",
-                  padding: "0.9rem 1rem",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "0.75rem"
-                }}
-              >
+              <div key={tok.id} className="token-list-row">
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                     <strong>{tok.name ?? "MCP Token"}</strong>
                     {tok.revokedAt ? (
-                      <span className="badge-revoked">Revoked</span>
+                      <Badge tone="error">Revoked</Badge>
                     ) : (
-                      <span className="badge-default">Active</span>
+                      <Badge tone="success">Active</Badge>
                     )}
                   </div>
-                  <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+                  <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.82rem" }}>
                     Created {new Date(tok.createdAt).toLocaleDateString()} · Expires{" "}
                     {new Date(tok.expiresAt).toLocaleDateString()}
+                    {tok.lastUsedAt ? ` · Last used ${new Date(tok.lastUsedAt).toLocaleDateString()}` : ""}
                   </p>
                 </div>
 
@@ -384,34 +399,19 @@ export function TokensPage() {
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {confirmRevokeId && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rev-tok-title">
-          <div className="modal-card">
-            <h2 id="rev-tok-title" style={{ marginTop: 0 }}>Revoke Token?</h2>
-            <p className="muted">
-              Any MCP client using this token will immediately lose access.
-            </p>
-            <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setConfirmRevokeId(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void handleRevoke(confirmRevokeId)}
-              >
-                Revoke Token
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmRevokeId !== null}
+        title="Revoke Token?"
+        message="Any external MCP client using this token will immediately lose access."
+        confirmLabel="Revoke Token"
+        destructive
+        onCancel={() => setConfirmRevokeId(null)}
+        onConfirm={() => {
+          if (confirmRevokeId) void handleRevoke(confirmRevokeId);
+        }}
+      />
     </div>
   );
 }

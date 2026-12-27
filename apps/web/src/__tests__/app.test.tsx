@@ -86,6 +86,55 @@ vi.mock("../lib/api", () => {
       listWithScope: vi.fn(),
       track: vi.fn(),
       cancel: vi.fn()
+    },
+    preferencesApi: {
+      getSettings: vi.fn().mockResolvedValue({
+        memoryEnabled: true,
+        personalizationEnabled: true,
+        preferredLanguage: "auto",
+        voiceRepliesEnabled: false,
+        voicePreferredName: null,
+        voiceSpeechRate: 1,
+        contextualSuggestionsEnabled: true,
+        weatherSuggestionsEnabled: true
+      }),
+      updateSettings: vi.fn(),
+      getSummary: vi.fn().mockResolvedValue({
+        memoryEnabled: true,
+        deliveredOrderCount: 0,
+        frequentDishes: [],
+        preferredCuisines: [],
+        lastDeliveredOrder: null,
+        favorites: { dishes: [], restaurants: [] }
+      }),
+      prepareReorder: vi.fn(),
+      resetMemory: vi.fn(),
+      addFavoriteRestaurant: vi.fn(),
+      removeFavoriteRestaurant: vi.fn(),
+      addFavoriteDish: vi.fn(),
+      removeFavoriteDish: vi.fn()
+    },
+    contextApi: {
+      getContext: vi.fn().mockResolvedValue({
+        city: "Bengaluru",
+        mealPeriod: "dinner",
+        mealLabel: "Dinner",
+        weatherAvailable: false,
+        weather: null
+      })
+    },
+    groupsApi: {
+      list: vi.fn().mockResolvedValue({ groups: [] }),
+      create: vi.fn(),
+      get: vi.fn(),
+      createInvite: vi.fn(),
+      getInvitePreview: vi.fn(),
+      join: vi.fn(),
+      addItem: vi.fn(),
+      lock: vi.fn(),
+      unlock: vi.fn(),
+      preview: vi.fn(),
+      place: vi.fn()
     }
   };
 });
@@ -193,7 +242,8 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("Your cravings, understood.")).toBeInTheDocument();
+    expect(await screen.findByText("Hungry? Just ask Genie.")).toBeInTheDocument();
+    expect(screen.getByText(/Your cravings, understood\./i)).toBeInTheDocument();
     expect(screen.getByText("Bengaluru")).toBeInTheDocument();
     expect(screen.getByText("Chennai")).toBeInTheDocument();
   });
@@ -265,8 +315,9 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
     await user.type(screen.getByLabelText("Password"), "ExamplePassword123");
     await user.click(screen.getByRole("button", { name: "Login" }));
 
-    expect(await screen.findByText(/Hey Rahul, what's on your mind today/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: /Profile/i }));
+    expect(await screen.findByText(/Good (?:morning|afternoon|evening), Rahul/i)).toBeInTheDocument();
+    await user.click(screen.getByTestId("account-menu-trigger"));
+    await user.click(screen.getByRole("menuitem", { name: /My Profile/i }));
     expect(await screen.findByText("Rahul Sharma")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Eggetarian/i }));
@@ -411,7 +462,7 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/Hey Rahul, what's on your mind today/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Good (?:morning|afternoon|evening), Rahul/i)).toBeInTheDocument();
     expect(await screen.findByText("Chaat Hub 1")).toBeInTheDocument();
 
     cleanup();
@@ -567,7 +618,13 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
       validation: { isValid: true, warnings: [] }
     };
 
-    mockedCartApi.addItem.mockResolvedValueOnce({ cart: populatedCart });
+    // Restaurant conflict dialog when adding from another restaurant
+    mockedCartApi.addItem.mockRejectedValueOnce(
+      new ApiClientError(409, "CART_RESTAURANT_CONFLICT", "Different restaurant", {
+        currentRestaurant: { id: "R002", name: "Dosa Express 2" },
+        attemptedRestaurant: { id: "R001", name: "Chaat Hub 1" }
+      })
+    );
 
     render(
       <MemoryRouter initialEntries={["/restaurants/R001"]}>
@@ -577,27 +634,22 @@ describe("Twiggy Genie Phase 3 Frontend", () => {
 
     await screen.findByText("Mysore Masala Dosa");
     await user.click(screen.getByTestId("add-to-cart-D0001"));
+    expect(await screen.findByText("Replace current cart?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep Current Cart" }));
+
+    // Add item -> switches DishCard into QuantitySelector
+    mockedCartApi.addItem.mockResolvedValueOnce({ cart: populatedCart });
+    await user.click(screen.getByTestId("add-to-cart-D0001"));
 
     await waitFor(() => {
       expect(screen.getByTestId("cart-nav-button")).toHaveTextContent("Cart (1)");
     });
 
-    // Restaurant conflict dialog on second add from another restaurant
-    mockedCartApi.addItem.mockRejectedValueOnce(
-      new ApiClientError(409, "CART_RESTAURANT_CONFLICT", "Different restaurant", {
-        currentRestaurant: { id: "R001", name: "Chaat Hub 1" },
-        attemptedRestaurant: { id: "R002", name: "Dosa Express 2" }
-      })
-    );
-    await user.click(screen.getByTestId("add-to-cart-D0001"));
-    expect(await screen.findByText("Replace current cart?")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Keep Current Cart" }));
-
-    // Budget error rendering
-    mockedCartApi.addItem.mockRejectedValueOnce(
+    // Budget error rendering on QuantitySelector increment
+    mockedCartApi.updateItem.mockRejectedValueOnce(
       new ApiClientError(400, "BUDGET_EXCEEDED", "Exceeds ₹500 budget.")
     );
-    await user.click(screen.getByTestId("add-to-cart-D0001"));
+    await user.click(screen.getByRole("button", { name: "Increase quantity of Mysore Masala Dosa" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Exceeds ₹500 budget.");
 
     // Open cart drawer and verify authoritative pricing + remove

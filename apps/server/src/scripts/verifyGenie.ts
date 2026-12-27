@@ -68,7 +68,7 @@ async function main() {
     providerName: "deterministic-test",
     modelName: "deterministic-streaming-harness",
     async generate(params) {
-      return this.stream!(params, () => {});
+      return this.stream!(params, () => { });
     },
     async stream({ messages, tools }: LlmGenerateParams, onTextDelta) {
       const last = String(messages[messages.length - 1]?.content ?? "");
@@ -84,8 +84,11 @@ async function main() {
         const sr = (await tools.search_restaurants.execute!(
           { open_only: true, max_price: 300, limit: 5 },
           { toolCallId: "vg-2a", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
-        const dishes = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes);
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+        };
+        const dishes = sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes);
         const target = dishes[1] ?? dishes[0];
         await tools.add_to_cart.execute!(
           { operation: "add", dish_id: target.dish_id, quantity: 1 },
@@ -115,10 +118,13 @@ async function main() {
       }
       if (last.includes("High value")) {
         const sr = (await tools.search_restaurants.execute!(
-          { open_only: true, limit: 5 },
+          { open_only: true, sort_by: "price_desc", limit: 5 },
           { toolCallId: "vg-5a", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string; price_paise: number }> }> };
-        const dish = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes)[0];
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string; price_paise: number }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string; price_paise: number }> }>;
+        };
+        const dish = (sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes))[0];
         const qty = Math.min(20, Math.floor(210_000 / dish.price_paise) + 1);
         await tools.add_to_cart.execute!(
           { operation: "add", dish_id: dish.dish_id, quantity: qty },
@@ -143,8 +149,11 @@ async function main() {
         const sr = (await tools.search_restaurants.execute!(
           { open_only: true, limit: 5 },
           { toolCallId: "vg-bt-1", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
-        const dish = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes)[0];
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+        };
+        const dish = (sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes))[0];
         if (dish) {
           await tools.add_to_cart.execute!(
             { operation: "add", dish_id: dish.dish_id, quantity: 10 },
@@ -158,9 +167,13 @@ async function main() {
         const sr = (await tools.search_restaurants.execute!(
           { query: "peanut", open_only: true, limit: 5 },
           { toolCallId: "vg-at-1", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
-        onTextDelta(`Found ${sr.restaurants?.length ?? 0} peanut-safe options.`);
-        return { text: `Found ${sr.restaurants?.length ?? 0} peanut-safe options.`, inputTokens: 40, outputTokens: 10, cachedInputTokens: 0, modelRequests: 1 };
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+        };
+        const count = sr.eligible_dishes?.length ?? sr.restaurants?.length ?? 0;
+        onTextDelta(`Found ${count} peanut-safe options.`);
+        return { text: `Found ${count} peanut-safe options.`, inputTokens: 40, outputTokens: 10, cachedInputTokens: 0, modelRequests: 1 };
       }
       if (last.includes("Less spicy")) {
         const vc = (await tools.view_cart.execute!({}, { toolCallId: "vg-ls-1", messages, context: {} })) as {
@@ -472,9 +485,9 @@ async function main() {
     if (passed < reportRows.length) process.exitCode = 1;
   } finally {
     if (createdUserIds.length > 0) {
-      await prisma.order.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => {});
-      await prisma.orderConfirmation.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => {});
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => { });
+      await prisma.orderConfirmation.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => { });
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } }).catch(() => { });
     }
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await prisma.$disconnect();

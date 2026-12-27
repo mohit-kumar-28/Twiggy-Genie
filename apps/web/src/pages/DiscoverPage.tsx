@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArrowRight,
+  ChevronLeft,
   ChevronRight,
   Clock,
+  CloudSun,
+  Heart,
   MapPin,
   Plus,
   Search,
@@ -11,21 +15,27 @@ import {
   Utensils
 } from "lucide-react";
 import { SIX_CITIES, type City } from "@twiggy-genie/shared";
+import { DishDetailsModal } from "../components/DishDetailsModal";
 import { FilterDrawer, type DiscoveryFilterState } from "../components/FilterDrawer";
 import { RestaurantCard } from "../components/RestaurantCard";
+import { EmptyState, ErrorState, FoodImage, PriceDisplay, Skeleton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
   api,
   ApiClientError,
+  contextApi,
   discoveryApi,
+  preferencesApi,
   trackingApi,
   type ActiveOrderSummary,
   type AddressRecord,
   type DiscoveryFiltersMetadata,
+  type DishView,
   type RecommendationSection,
   type RestaurantSummaryView
 } from "../lib/api";
+import { DISCOVER_CATEGORIES } from "../lib/foodImageResolver";
 
 const INITIAL_FILTERS: DiscoveryFilterState = {
   cuisine: "",
@@ -42,16 +52,29 @@ const INITIAL_FILTERS: DiscoveryFilterState = {
   sortBy: "relevance"
 };
 
+function getTimeOfDayGreeting(): string {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good morning";
+  if (hr < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export function DiscoverPage() {
   const { auth } = useAuth();
   const { addItem, mutating } = useCart();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const catRailRef = useRef<HTMLDivElement>(null);
 
   const [city, setCity] = useState<City>(auth?.profile.city ?? "Bengaluru");
   const [addresses, setAddresses] = useState<AddressRecord[]>([]);
   const [addressId, setAddressId] = useState<string>("");
-  const [searchInput, setSearchInput] = useState("");
-  const [filters, setFilters] = useState<DiscoveryFilterState>(INITIAL_FILTERS);
+  const [searchInput, setSearchInput] = useState(searchParams.get("query") ?? "");
+  const [filters, setFilters] = useState<DiscoveryFilterState>(() => ({
+    ...INITIAL_FILTERS,
+    cuisine: searchParams.get("cuisine") ?? ""
+  }));
+  const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [metadata, setMetadata] = useState<DiscoveryFiltersMetadata | null>(null);
@@ -59,9 +82,33 @@ export function DiscoverPage() {
   const [recommendations, setRecommendations] = useState<RecommendationSection[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantSummaryView[]>([]);
   const [totalRestaurants, setTotalRestaurants] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [isApproximate, setIsApproximate] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [contextBanner, setContextBanner] = useState<{
+    mealLabel: string;
+    weatherAvailable: boolean;
+    weather: { temperatureC: number; condition: string; attribution: string } | null;
+  } | null>(null);
+  const [favRestaurantIds, setFavRestaurantIds] = useState<Set<string>>(new Set());
+  const [usualDishes, setUsualDishes] = useState<
+    Array<{
+      dishId: string;
+      dishName: string;
+      restaurantName: string;
+      orderCount: number;
+      currentPricePaise: number;
+      isCurrentlyEligible: boolean;
+    }>
+  >([]);
+  const [selectedDish, setSelectedDish] = useState<{
+    dish: DishView;
+    cuisine: string;
+    restaurantName: string;
+    restaurantOpen: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (auth?.profile.city) {
@@ -77,14 +124,37 @@ export function DiscoverPage() {
         const def = res.addresses.find((a) => a.isDefault);
         if (def) setAddressId(def.id);
       })
-      .catch(() => {
-        setAddresses([]);
-      });
+      .catch(() => setAddresses([]));
+
     trackingApi
       .listWithScope({ scope: "active", limit: 5 })
       .then((res) => setActiveOrders(res.orders))
       .catch(() => setActiveOrders([]));
+
+    if (typeof preferencesApi?.getSummary === "function") {
+      preferencesApi
+        .getSummary()
+        .then((sum) => {
+          setFavRestaurantIds(new Set(sum.favorites.restaurants.map((r) => r.restaurantId)));
+          setUsualDishes(sum.frequentDishes.slice(0, 3));
+        })
+        .catch(() => { });
+    }
   }, []);
+
+  useEffect(() => {
+    if (typeof contextApi?.getContext !== "function") return;
+    contextApi
+      .getContext(city)
+      .then((ctx) =>
+        setContextBanner({
+          mealLabel: ctx.mealLabel,
+          weatherAvailable: ctx.weatherAvailable,
+          weather: ctx.weather
+        })
+      )
+      .catch(() => setContextBanner(null));
+  }, [city]);
 
   const loadDiscovery = useCallback(async () => {
     setLoading(true);
@@ -96,6 +166,7 @@ export function DiscoverPage() {
         discoveryApi.getRestaurants({
           city,
           addressId: addressId || undefined,
+          query: searchParams.get("query") || undefined,
           cuisine: filters.cuisine || undefined,
           diet: filters.diet || undefined,
           excludeAllergens: filters.excludeAllergens,
@@ -108,6 +179,7 @@ export function DiscoverPage() {
           maxDistanceKm: filters.maxDistanceKm || undefined,
           openOnly: filters.openOnly ? "true" : undefined,
           sortBy: filters.sortBy,
+          page,
           limit: 12
         })
       ]);
@@ -116,13 +188,14 @@ export function DiscoverPage() {
       setRecommendations(recRes.sections);
       setRestaurants(restRes.restaurants);
       setTotalRestaurants(restRes.pagination.total);
+      setTotalPages(restRes.pagination.totalPages);
       setIsApproximate(restRes.deliveryContext.isApproximate);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Failed to load discovery.");
     } finally {
       setLoading(false);
     }
-  }, [city, addressId, filters]);
+  }, [city, addressId, filters, page, searchParams]);
 
   useEffect(() => {
     void loadDiscovery();
@@ -150,30 +223,67 @@ export function DiscoverPage() {
     navigate(`/search?${qs.toString()}`);
   };
 
+  const toggleFavorite = async (restaurantId: string) => {
+    const isFav = favRestaurantIds.has(restaurantId);
+    setFavRestaurantIds((prev) => {
+      const next = new Set(prev);
+      if (isFav) next.delete(restaurantId);
+      else next.add(restaurantId);
+      return next;
+    });
+    try {
+      if (isFav) await preferencesApi.removeFavoriteRestaurant(restaurantId);
+      else await preferencesApi.addFavoriteRestaurant(restaurantId);
+    } catch {
+      // Revert silently if unavailable
+      setFavRestaurantIds((prev) => {
+        const next = new Set(prev);
+        if (isFav) next.add(restaurantId);
+        else next.delete(restaurantId);
+        return next;
+      });
+    }
+  };
+
   if (!auth) return null;
 
+  const firstName = auth.user.name.split(" ")[0] || auth.user.name;
+
   return (
-    <div style={{ display: "grid", gap: "1.75rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div className="discover-page">
+      {/* Greeting + Search Hero */}
       <section className="discover-hero">
         <div className="discover-top">
           <div>
-            <h1 style={{ margin: 0, fontSize: "clamp(1.5rem, 3vw, 2.1rem)" }}>
-              Hey {auth.user.name.split(" ")[0]}, what&apos;s on your mind today?
+            <p className="discover-kicker">
+              <MapPin size={14} aria-hidden="true" />
+              <span>Delivering in {city}</span>
+              {contextBanner?.weatherAvailable && contextBanner.weather && (
+                <span className="discover-weather-pill">
+                  <CloudSun size={13} aria-hidden="true" />
+                  <span>
+                    {Math.round(contextBanner.weather.temperatureC)}°C · {contextBanner.weather.condition}
+                  </span>
+                </span>
+              )}
+            </p>
+            <h1 className="discover-heading">
+              {getTimeOfDayGreeting()}, {firstName}
             </h1>
-            <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+            <p className="muted" style={{ margin: "0.3rem 0 0", fontSize: "0.92rem" }}>
               {auth.profile.diet === "veg"
                 ? "Vegetarian"
                 : auth.profile.diet === "jain"
                   ? "Jain"
                   : auth.profile.diet === "eggetarian"
                     ? "Eggetarian"
-                    : "All"}{" "}
-              options around {city}
-              {auth.profile.budget !== null ? ` within ₹${auth.profile.budget}` : ""}
+                    : "All cuisines"}{" "}
+              profile active
+              {auth.profile.budget !== null ? ` · Budget ₹${auth.profile.budget}` : ""}
               {auth.profile.allergens.length > 0
-                ? ` · Excluding ${auth.profile.allergens.join(", ")}`
+                ? ` · Excluding ${auth.profile.allergens.map((a) => a.replace(/_/g, " ")).join(", ")}`
                 : ""}
-              {isApproximate ? " · Approximate city coordinates" : ""}
+              {isApproximate ? " · City center reference" : ""}
             </p>
           </div>
 
@@ -182,7 +292,7 @@ export function DiscoverPage() {
               Delivery City
             </label>
             <div className="input-icon-wrap">
-              <MapPin size={15} color="#ff6b35" />
+              <MapPin size={15} style={{ color: "var(--color-accent-text)" }} aria-hidden="true" />
               <select
                 id="discover-city"
                 className="select"
@@ -190,6 +300,7 @@ export function DiscoverPage() {
                 onChange={(e) => {
                   setCity(e.target.value as City);
                   setAddressId("");
+                  setPage(1);
                 }}
               >
                 {SIX_CITIES.map((c) => (
@@ -208,6 +319,7 @@ export function DiscoverPage() {
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setAddressId(nextId);
+                  setPage(1);
                   const found = addresses.find((a) => a.id === nextId);
                   if (found) setCity(found.city as City);
                 }}
@@ -225,12 +337,12 @@ export function DiscoverPage() {
 
         <form className="search-bar-row" onSubmit={handleSearchSubmit}>
           <div className="search-input-wrap">
-            <Search size={18} color="#6b7280" />
+            <Search size={18} className="search-leading-icon" aria-hidden="true" />
             <input
               className="search-input"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search dishes, restaurants, or cuisines (e.g. Paneer, Biryani)..."
+              placeholder="Search for dishes, restaurants or cuisines"
               aria-label="Search dishes or restaurants"
             />
           </div>
@@ -242,30 +354,45 @@ export function DiscoverPage() {
             className="btn btn-secondary"
             onClick={() => setDrawerOpen(true)}
           >
-            <SlidersHorizontal size={16} />
+            <SlidersHorizontal size={16} aria-hidden="true" />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
           </button>
         </form>
+
+        {/* Genie Promo Banner */}
+        <div className="discover-genie-banner">
+          <div className="discover-genie-banner-copy">
+            <span className="discover-genie-badge">
+              <Sparkles size={14} aria-hidden="true" /> Genie Assistant
+            </span>
+            <strong>Not sure what to pick? Tell Genie your spice level, ETA, or budget.</strong>
+          </div>
+          <Link to="/genie" className="btn btn-primary btn-sm">
+            <span>Ask Genie</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
       </section>
 
+      {/* Active Orders Strip */}
       {activeOrders.length > 0 && (
         <section data-testid="active-orders-section">
           <h2 className="section-title">Active Orders ({activeOrders.length})</h2>
-          <div className="rec-strip">
+          <div className="discover-rec-grid">
             {activeOrders.map((ord) => (
-              <div key={ord.orderId} className="rec-card">
+              <div key={ord.orderId} className="card active-order-strip-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
                   <strong>{ord.restaurant.name}</strong>
-                  <span className="badge-default">{ord.status}</span>
+                  <span className="badge-default">{ord.status.replace(/_/g, " ")}</span>
                 </div>
-                <p className="muted" style={{ margin: "0.2rem 0" }}>
-                  {ord.progressPercentage}% · ~{Math.ceil(ord.remainingSeconds / 60)}m remaining
+                <p className="muted" style={{ margin: "0.25rem 0 0.65rem", fontSize: "0.86rem" }}>
+                  {ord.progressPercentage}% · ~{Math.ceil(ord.remainingSeconds / 60)} min remaining
                 </p>
                 <Link
                   to={`/orders/${encodeURIComponent(ord.orderId)}/track`}
                   className="btn btn-primary btn-sm"
                 >
-                  Track Order
+                  Track Live Order
                 </Link>
               </div>
             ))}
@@ -273,14 +400,73 @@ export function DiscoverPage() {
         </section>
       )}
 
-      {metadata && metadata.cuisines.length > 0 && (
-        <section>
-          <h2 className="section-title">Cuisines in {city}</h2>
+      {/* Visual Food Category Carousel */}
+      <section>
+        <div className="section-head">
+          <div>
+            <h2 className="section-title">Browse by Craving</h2>
+          </div>
+          <div className="carousel-arrows">
+            <button
+              type="button"
+              className="ui-icon-btn ui-icon-btn-secondary"
+              onClick={() => catRailRef.current?.scrollBy({ left: -280, behavior: "smooth" })}
+              aria-label="Scroll categories left"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className="ui-icon-btn ui-icon-btn-secondary"
+              onClick={() => catRailRef.current?.scrollBy({ left: 280, behavior: "smooth" })}
+              aria-label="Scroll categories right"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div ref={catRailRef} className="category-rail compact">
+          {DISCOVER_CATEGORIES.map((cat) => {
+            const active = cat.filterType === "cuisine" && filters.cuisine === cat.filterValue;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                className={`category-tile compact ${active ? "active" : ""}`}
+                onClick={() => {
+                  if (cat.filterType === "cuisine") {
+                    setPage(1);
+                    setFilters((f) => ({
+                      ...f,
+                      cuisine: f.cuisine === cat.filterValue ? "" : cat.filterValue
+                    }));
+                  } else {
+                    navigate(`/search?city=${encodeURIComponent(city)}&query=${encodeURIComponent(cat.filterValue)}`);
+                  }
+                }}
+              >
+                <div className="category-tile-img">
+                  <img src={cat.imageSrc} alt={cat.label} width={88} height={88} loading="lazy" />
+                </div>
+                <strong className="category-tile-title">{cat.label}</strong>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Cuisines + Quick Filter Chips */}
+      <section style={{ display: "grid", gap: "0.75rem" }}>
+        {metadata && metadata.cuisines.length > 0 && (
           <div className="cuisine-strip">
             <button
               type="button"
               className={`chip ${filters.cuisine === "" ? "selected" : ""}`}
-              onClick={() => setFilters((f) => ({ ...f, cuisine: "" }))}
+              onClick={() => {
+                setPage(1);
+                setFilters((f) => ({ ...f, cuisine: "" }));
+              }}
             >
               All Cuisines
             </button>
@@ -289,103 +475,83 @@ export function DiscoverPage() {
                 key={c}
                 type="button"
                 className={`chip ${filters.cuisine === c ? "selected" : ""}`}
-                onClick={() =>
-                  setFilters((f) => ({ ...f, cuisine: f.cuisine === c ? "" : c }))
-                }
+                onClick={() => {
+                  setPage(1);
+                  setFilters((f) => ({ ...f, cuisine: f.cuisine === c ? "" : c }));
+                }}
               >
-                <Utensils size={13} style={{ marginRight: "0.3rem", verticalAlign: "middle" }} />
-                {c}
+                <Utensils size={13} aria-hidden="true" />
+                <span>{c}</span>
               </button>
             ))}
           </div>
-        </section>
-      )}
+        )}
 
-      <section>
         <div className="chip-group">
           <button
             type="button"
             className={`chip ${filters.openOnly ? "selected" : ""}`}
-            onClick={() => setFilters((f) => ({ ...f, openOnly: !f.openOnly }))}
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, openOnly: !f.openOnly })); }}
           >
             Open Now
           </button>
           <button
             type="button"
             className={`chip ${filters.diet === "veg" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({ ...f, diet: f.diet === "veg" ? "" : "veg" }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, diet: f.diet === "veg" ? "" : "veg" })); }}
           >
             Vegetarian
           </button>
           <button
             type="button"
             className={`chip ${filters.diet === "jain" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({ ...f, diet: f.diet === "jain" ? "" : "jain" }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, diet: f.diet === "jain" ? "" : "jain" })); }}
           >
             Jain-Friendly
           </button>
           <button
             type="button"
             className={`chip ${filters.maxPrice === "300" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({ ...f, maxPrice: f.maxPrice === "300" ? "" : "300" }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, maxPrice: f.maxPrice === "300" ? "" : "300" })); }}
           >
             Under ₹300
           </button>
           <button
             type="button"
             className={`chip ${filters.maxEta === "30" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({ ...f, maxEta: f.maxEta === "30" ? "" : "30" }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, maxEta: f.maxEta === "30" ? "" : "30" })); }}
           >
-            Under 30 Minutes
+            Ready in under 30m
           </button>
           <button
             type="button"
             className={`chip ${filters.minRating === "4" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({ ...f, minRating: f.minRating === "4" ? "" : "4" }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, minRating: f.minRating === "4" ? "" : "4" })); }}
           >
             Rating 4+
           </button>
           <button
             type="button"
             className={`chip ${filters.minSpice === "4" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({
-                ...f,
-                minSpice: f.minSpice === "4" ? "" : "4",
-                maxSpice: ""
-              }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, minSpice: f.minSpice === "4" ? "" : "4", maxSpice: "" })); }}
           >
             Spicy
           </button>
           <button
             type="button"
             className={`chip ${filters.maxSpice === "2" ? "selected" : ""}`}
-            onClick={() =>
-              setFilters((f) => ({
-                ...f,
-                maxSpice: f.maxSpice === "2" ? "" : "2",
-                minSpice: ""
-              }))
-            }
+            onClick={() => { setPage(1); setFilters((f) => ({ ...f, maxSpice: f.maxSpice === "2" ? "" : "2", minSpice: "" })); }}
           >
-            Less Spicy
+            Mild
           </button>
           {activeFilterCount > 0 && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setFilters(INITIAL_FILTERS)}
+              onClick={() => {
+                setPage(1);
+                setFilters(INITIAL_FILTERS);
+              }}
             >
               Clear Optional Filters
             </button>
@@ -393,44 +559,122 @@ export function DiscoverPage() {
         </div>
       </section>
 
-      {recommendations.length > 0 && activeFilterCount === 0 && (
-        <section style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
-          {recommendations.slice(0, 3).map((section) => (
-            <div key={section.id} style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.65rem" }}>
-                <Sparkles size={16} color="#ff6b35" />
-                <h2 className="section-title" style={{ margin: 0 }}>{section.title}</h2>
-              </div>
-              <div className="rec-strip">
-                {section.items.map((item) => (
-                  <div key={item.dish.id} className="rec-card">
-                    <Link
-                      to={`/restaurants/${encodeURIComponent(item.restaurant.id)}`}
-                      style={{ color: "inherit", textDecoration: "none" }}
+      {/* Frequent Usual Picks (only when user has real delivered history) */}
+      {usualDishes.length > 0 && activeFilterCount === 0 && (
+        <section>
+          <div className="section-head">
+            <h2 className="section-title">
+              <Heart size={17} style={{ color: "var(--color-accent-text)" }} aria-hidden="true" />
+              <span>Your Usual Favorites</span>
+            </h2>
+            <Link to="/preferences" className="muted" style={{ fontSize: "0.86rem" }}>
+              Manage Memory →
+            </Link>
+          </div>
+          <div className="discover-rec-grid">
+            {usualDishes.map((u) => (
+              <div key={u.dishId} className="rec-card-v2">
+                <FoodImage dishName={u.dishName} width={76} height={76} className="rec-card-v2-img" />
+                <div className="rec-card-v2-body">
+                  <strong>{u.dishName}</strong>
+                  <span className="muted">{u.restaurantName} · Ordered {u.orderCount}×</span>
+                  <div className="rec-card-v2-foot">
+                    <PriceDisplay paise={u.currentPricePaise} emphasis />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={mutating || !u.isCurrentlyEligible}
+                      onClick={() => void addItem({ dishId: u.dishId, quantity: 1 })}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
-                        <strong>{item.dish.name}</strong>
-                        <span style={{ fontWeight: 700, color: "#ff6b35" }}>₹{item.dish.price}</span>
-                      </div>
-                      <p className="muted" style={{ margin: "0.2rem 0" }}>
-                        {item.restaurant.name} · {item.restaurant.cuisine}
-                      </p>
-                    </Link>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem", fontSize: "0.8rem" }}>
-                      <span className="muted">
-                        <Clock size={12} style={{ verticalAlign: "middle" }} /> {item.dish.estimatedDeliveryMinutes} min
-                      </span>
+                      <Plus size={13} />
+                      <span>{u.isCurrentlyEligible ? "Add" : "Restricted"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Contextual & Personalized Recommendations */}
+      {recommendations.length > 0 && activeFilterCount === 0 && (
+        <section style={{ display: "grid", gap: "1.5rem" }}>
+          {recommendations.slice(0, 3).map((section) => (
+            <div key={section.id}>
+              <div className="section-head">
+                <h2 className="section-title">
+                  <Sparkles size={17} style={{ color: "var(--color-accent-text)" }} aria-hidden="true" />
+                  <span>{section.title}</span>
+                </h2>
+              </div>
+              <div className="discover-rec-grid">
+                {section.items.slice(0, 6).map((item) => (
+                  <article key={item.dish.id} className="rec-card-v2">
+                    <button
+                      type="button"
+                      className="rec-card-v2-img-btn"
+                      onClick={() =>
+                        setSelectedDish({
+                          dish: item.dish,
+                          cuisine: item.restaurant.cuisine,
+                          restaurantName: item.restaurant.name,
+                          restaurantOpen: item.restaurant.isOpen
+                        })
+                      }
+                      aria-label={`Inspect ${item.dish.name}`}
+                    >
+                      <FoodImage
+                        dishName={item.dish.name}
+                        cuisine={item.restaurant.cuisine}
+                        vegType={item.dish.vegType}
+                        jainFriendly={item.dish.jainFriendly}
+                        width={84}
+                        height={84}
+                        className="rec-card-v2-img"
+                      />
+                    </button>
+                    <div className="rec-card-v2-body">
                       <button
                         type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={mutating || !item.dish.isAvailable || !item.restaurant.isOpen}
-                        onClick={() => void addItem({ dishId: item.dish.id, quantity: 1 })}
+                        className="dish-card-title-btn"
+                        onClick={() =>
+                          setSelectedDish({
+                            dish: item.dish,
+                            cuisine: item.restaurant.cuisine,
+                            restaurantName: item.restaurant.name,
+                            restaurantOpen: item.restaurant.isOpen
+                          })
+                        }
                       >
-                        <Plus size={13} />
-                        <span>Add</span>
+                        <strong>{item.dish.name}</strong>
                       </button>
+                      <Link
+                        to={`/restaurants/${encodeURIComponent(item.restaurant.id)}`}
+                        className="muted"
+                        style={{ fontSize: "0.82rem" }}
+                      >
+                        {item.restaurant.name} · {item.restaurant.cuisine}
+                      </Link>
+                      <div className="rec-card-v2-foot">
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                          <PriceDisplay rupees={item.dish.price} emphasis />
+                          <span className="muted" style={{ fontSize: "0.78rem" }}>
+                            <Clock size={11} style={{ verticalAlign: "middle" }} /> {item.dish.estimatedDeliveryMinutes}m
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={mutating || !item.dish.isAvailable || !item.restaurant.isOpen}
+                          onClick={() => void addItem({ dishId: item.dish.id, quantity: 1 })}
+                        >
+                          <Plus size={13} />
+                          <span>Add</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             </div>
@@ -438,55 +682,91 @@ export function DiscoverPage() {
         </section>
       )}
 
+      {/* Main Restaurant Grid */}
       <section>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.85rem" }}>
-          <h2 className="section-title" style={{ margin: 0 }}>
+        <div className="section-head">
+          <h2 className="section-title">
             Restaurants in {city} ({totalRestaurants})
           </h2>
-          <Link to={`/search?city=${encodeURIComponent(city)}`} className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
+          <Link to={`/search?city=${encodeURIComponent(city)}`} className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.2rem", fontSize: "0.9rem" }}>
             <span>Full Search</span>
             <ChevronRight size={15} />
           </Link>
         </div>
 
         {error && (
-          <div className="alert alert-error" role="alert">
-            <span>{error}</span>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadDiscovery()}>
-              Retry
-            </button>
-          </div>
+          <ErrorState message={error} onRetry={() => void loadDiscovery()} />
         )}
 
         {loading ? (
           <div className="restaurant-grid">
             {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="skeleton-card" aria-hidden="true" />
+              <div key={n} className="card" style={{ display: "grid", gap: "0.75rem" }}>
+                <Skeleton height={156} radius="12px" />
+                <Skeleton height={18} width="70%" />
+                <Skeleton height={14} width="50%" />
+              </div>
             ))}
           </div>
         ) : restaurants.length === 0 ? (
-          <div className="card" style={{ textAlign: "center" }}>
-            <h3 style={{ marginTop: 0 }}>No dishes match all your current preferences.</h3>
-            <p className="muted">
-              Try increasing the delivery time limit, adjusting the spice preference, changing the
-              cuisine, or reviewing currently closed restaurants.
-            </p>
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setFilters(INITIAL_FILTERS)}
-              >
-                Reset Optional Filters
-              </button>
-            )}
-          </div>
+          <EmptyState
+            title="No dishes match all your current preferences."
+            description="Try increasing your delivery ETA window, adjusting spice levels, or clearing optional filters."
+            action={
+              activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setFilters(INITIAL_FILTERS)}
+                >
+                  Reset Optional Filters
+                </button>
+              ) : undefined
+            }
+          />
         ) : (
-          <div className="restaurant-grid">
-            {restaurants.map((r) => (
-              <RestaurantCard key={r.id} restaurant={r} />
-            ))}
-          </div>
+          <>
+            <div className="restaurant-grid">
+              {restaurants.map((r) => (
+                <RestaurantCard
+                  key={r.id}
+                  restaurant={r}
+                  isFavorite={favRestaurantIds.has(r.id)}
+                  onToggleFavorite={(id) => void toggleFavorite(id)}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="pagination-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </button>
+                <span className="muted" style={{ fontSize: "0.86rem" }}>
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {contextBanner?.weatherAvailable && contextBanner.weather && (
+          <p className="muted" style={{ marginTop: "1rem", fontSize: "0.75rem" }}>
+            {contextBanner.weather.attribution}
+          </p>
         )}
       </section>
 
@@ -497,8 +777,22 @@ export function DiscoverPage() {
         savedDiet={auth.profile.diet}
         savedAllergens={auth.profile.allergens}
         filters={filters}
-        onApply={setFilters}
-        onReset={() => setFilters(INITIAL_FILTERS)}
+        onApply={(next) => {
+          setPage(1);
+          setFilters(next);
+        }}
+        onReset={() => {
+          setPage(1);
+          setFilters(INITIAL_FILTERS);
+        }}
+      />
+
+      <DishDetailsModal
+        dish={selectedDish?.dish ?? null}
+        cuisine={selectedDish?.cuisine}
+        restaurantName={selectedDish?.restaurantName}
+        restaurantOpen={selectedDish?.restaurantOpen}
+        onClose={() => setSelectedDish(null)}
       />
     </div>
   );

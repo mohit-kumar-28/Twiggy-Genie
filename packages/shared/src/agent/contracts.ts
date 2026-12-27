@@ -53,12 +53,21 @@ export const GenieChatRequestSchema = z
 
 export type GenieChatRequest = z.infer<typeof GenieChatRequestSchema>;
 
+export type GenieToolStatus =
+  | "running"
+  | "success"
+  | "rejected"
+  | "error"
+  | "cancelled"
+  | "timed_out";
+
 export interface GenieToolTraceItem {
   toolName: string;
-  status: "success" | "error";
+  status: GenieToolStatus;
   label: string;
   durationMs: number;
   summary: string;
+  errorCode?: string;
 }
 
 export interface GenieDisplayedDish {
@@ -67,11 +76,20 @@ export interface GenieDisplayedDish {
   restaurant_name: string;
   name: string;
   price_paise: number;
+  estimated_total_paise?: number;
+  rating?: number;
+  cuisine?: string;
   veg_type: string;
   jain_friendly: boolean;
   spice_level: number;
   known_allergens: string[];
   estimated_delivery_minutes: number;
+  is_available?: boolean;
+  is_open?: boolean;
+  can_order_now?: boolean;
+  eligibility_status?: "ELIGIBLE" | "INELIGIBLE";
+  rank?: number;
+  recommendation_set_id?: string;
 }
 
 export interface GenieConversationConstraints {

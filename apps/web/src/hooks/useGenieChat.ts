@@ -5,6 +5,7 @@ import type {
   GenieConversationSummary,
   GenieDisplayedDish,
   GenieStreamEvent,
+  GenieToolStatus,
   GenieToolTraceItem
 } from "@twiggy-genie/shared";
 import { useCart } from "../context/CartContext";
@@ -15,9 +16,36 @@ import { streamGenieChat } from "../services/genieStream";
 export interface LiveToolItem {
   toolName: string;
   label: string;
-  status: "running" | "success" | "error";
+  status: GenieToolStatus;
   durationMs?: number;
   summary?: string;
+  errorCode?: string;
+}
+
+function normalizeToolStatus(raw: unknown, eventType?: string): GenieToolStatus {
+  if (raw === "running") return "running";
+  if (raw === "success" || raw === "completed") return "success";
+  if (raw === "rejected") return "rejected";
+  if (raw === "cancelled") return "cancelled";
+  if (raw === "timed_out") return "timed_out";
+  if (raw === "error") return "error";
+  return eventType === "tool.failed" ? "error" : "success";
+}
+
+function hydrateRecommendations(raw: unknown): GenieDisplayedDish[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const valid = raw.filter(
+    (item): item is GenieDisplayedDish =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as GenieDisplayedDish).dish_id === "string" &&
+      typeof (item as GenieDisplayedDish).name === "string" &&
+      typeof (item as GenieDisplayedDish).restaurant_id === "string" &&
+      typeof (item as GenieDisplayedDish).restaurant_name === "string" &&
+      typeof (item as GenieDisplayedDish).price_paise === "number" &&
+      Number.isFinite((item as GenieDisplayedDish).price_paise)
+  );
+  return valid.length > 0 ? valid : undefined;
 }
 
 export interface ChatDisplayMessage {
@@ -47,7 +75,11 @@ export function useGenieChat(initialConversationId?: string) {
   const [streaming, setStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [liveTools, setLiveTools] = useState<LiveToolItem[]>([]);
-  const [agentError, setAgentError] = useState<{ code: string; message: string } | null>(null);
+  const [agentError, setAgentError] = useState<{
+    code: string;
+    message: string;
+    retryAfterSeconds?: number;
+  } | null>(null);
   const [lastFailedInput, setLastFailedInput] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -77,15 +109,33 @@ export function useGenieChat(initialConversationId?: string) {
       setConvState(conv.state);
       const mapped: ChatDisplayMessage[] = conv.messages
         .filter((m) => m.role === "USER" || m.role === "ASSISTANT")
-        .map((m) => ({
-          id: m.id,
-          role: m.role as "USER" | "ASSISTANT",
-          content: m.content,
-          createdAt: m.createdAt,
-          toolTrace: Array.isArray(m.metadata?.toolTrace)
-            ? (m.metadata.toolTrace as GenieToolTraceItem[])
-            : undefined
-        }));
+        .map((m) => {
+          const meta = (m.metadata ?? {}) as Record<string, unknown>;
+          const hydratedTrace = Array.isArray(meta.toolTrace)
+            ? (meta.toolTrace as GenieToolTraceItem[]).map((t) => ({
+                ...t,
+                status: normalizeToolStatus(t.status)
+              }))
+            : undefined;
+          return {
+            id: m.id,
+            role: m.role as "USER" | "ASSISTANT",
+            content: m.content,
+            createdAt: m.createdAt,
+            toolTrace: hydratedTrace,
+            recommendations: hydrateRecommendations(meta.recommendations),
+            orderPreview:
+              meta.orderPreview && typeof meta.orderPreview === "object"
+                ? (meta.orderPreview as Record<string, unknown>)
+                : undefined,
+            placedOrder:
+              meta.placedOrder && typeof meta.placedOrder === "object"
+                ? (meta.placedOrder as Record<string, unknown>)
+                : undefined,
+            highValueMessage:
+              typeof meta.highValueMessage === "string" ? meta.highValueMessage : undefined
+          };
+        });
       if (conv.structuredContext?.lastOrderId && mapped.length > 0) {
         const lastAssistant = [...mapped].reverse().find((m) => m.role === "ASSISTANT");
         if (lastAssistant) {
@@ -212,18 +262,28 @@ export function useGenieChat(initialConversationId?: string) {
                 case "tool.failed": {
                   const toolName = String(ev.data.toolName ?? "");
                   const label = String(ev.data.label ?? toolName);
-                  const durationMs = Number(ev.data.durationMs ?? 0);
+                  const durationMs =
+                    ev.data.durationMs !== undefined ? Number(ev.data.durationMs) : undefined;
                   const summary = String(ev.data.summary ?? "");
-                  const status = ev.type === "tool.completed" ? "success" : "error";
-                  collectedTrace.push({ toolName, label, status, durationMs, summary });
+                  const errorCode =
+                    typeof ev.data.errorCode === "string" ? ev.data.errorCode : undefined;
+                  const status = normalizeToolStatus(ev.data.status, ev.type);
+                  collectedTrace.push({
+                    toolName,
+                    label,
+                    status: status === "running" ? "success" : status,
+                    durationMs: durationMs ?? 0,
+                    summary,
+                    ...(errorCode ? { errorCode } : {})
+                  });
                   setLiveTools((prev) => {
                     const idx = [...prev]
                       .reverse()
                       .findIndex((t) => t.toolName === toolName && t.status === "running");
-                    if (idx === -1) return prev;
+                    if (idx === -1) return [...prev, { toolName, label, status, durationMs, summary, errorCode }];
                     const realIdx = prev.length - 1 - idx;
                     const copy = [...prev];
-                    copy[realIdx] = { toolName, label, status, durationMs, summary };
+                    copy[realIdx] = { toolName, label, status, durationMs, summary, errorCode };
                     return copy;
                   });
                   break;
@@ -240,7 +300,7 @@ export function useGenieChat(initialConversationId?: string) {
                   break;
                 }
                 case "recommendations.ready": {
-                  streamedRecs = ev.data.recommendations as GenieDisplayedDish[];
+                  streamedRecs = hydrateRecommendations(ev.data.recommendations);
                   break;
                 }
                 case "cart.updated": {
@@ -276,10 +336,17 @@ export function useGenieChat(initialConversationId?: string) {
                   break;
                 }
                 case "agent.error": {
+                  const retryRaw = ev.data.retryAfterSeconds;
+                  const retryAfterSeconds =
+                    typeof retryRaw === "number" && Number.isFinite(retryRaw) && retryRaw > 0
+                      ? Math.ceil(retryRaw)
+                      : undefined;
                   setAgentError({
                     code: String(ev.data.code ?? "AGENT_ERROR"),
-                    message: String(ev.data.message ?? "Genie encountered an error.")
+                    message: String(ev.data.message ?? "Genie encountered an error."),
+                    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {})
                   });
+                  setSuggestions([]);
                   setLastFailedInput(trimmed);
                   break;
                 }
@@ -323,10 +390,17 @@ export function useGenieChat(initialConversationId?: string) {
           return resolvedConvId;
         }
         const apiErr = err instanceof ApiClientError ? err : null;
+        const retryVal = apiErr?.details?.retryAfterSeconds;
+        const retryAfterSeconds =
+          typeof retryVal === "number" && Number.isFinite(retryVal) && retryVal > 0
+            ? Math.ceil(retryVal)
+            : undefined;
         setAgentError({
           code: apiErr?.code ?? "NETWORK_ERROR",
-          message: apiErr?.message ?? "Connection interrupted while contacting Genie."
+          message: apiErr?.message ?? "Connection interrupted while contacting Genie.",
+          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {})
         });
+        setSuggestions([]);
         setLastFailedInput(trimmed);
         return resolvedConvId;
       } finally {

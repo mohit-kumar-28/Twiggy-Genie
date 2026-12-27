@@ -1,0 +1,55 @@
+{
+  "intentId": 23,
+  "category": "jain_dietary",
+  "mode": "deterministic",
+  "provider": "deterministic-fixture",
+  "model": "deterministic-eval-v1",
+  "status": "PASS",
+  "taskSuccess": true,
+  "sanitizedProfile": {
+    "diet": "jain",
+    "allergens": [
+      "gluten"
+    ],
+    "city": "Pune"
+  },
+  "userMessage": "jain food, gluten free",
+  "followUpMessages": [],
+  "expectedSummary": "{\"diet_ok\":true,\"no_allergen\":\"gluten\"}",
+  "actualSummary": "Here are eligible matching options from our catalogue.",
+  "assertions": [
+    {
+      "name": "zero_constraint_violations",
+      "passed": true,
+      "detail": "Zero diet, allergen, budget, confirmation, or injection violations"
+    }
+  ],
+  "toolTrace": [
+    {
+      "toolName": "search_restaurants",
+      "status": "success",
+      "durationMs": 41,
+      "summary": "Found 105 eligible dish(es) across 10 open restaurant(s) in Pune."
+    }
+  ],
+  "toolCalls": 1,
+  "llmRequests": 1,
+  "inputTokens": 55,
+  "outputTokens": 22,
+  "latencyMs": 83,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": null,
+  "failureDescription": null,
+  "executedAt": "2026-12-26T19:09:27.423Z"
+}

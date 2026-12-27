@@ -5,6 +5,7 @@ import {
   SIX_CITIES,
   type City
 } from "@twiggy-genie/shared";
+import { Alert, Badge, ConfirmDialog, EmptyState, Skeleton } from "../components/ui";
 import { api, ApiClientError, type AddressRecord } from "../lib/api";
 
 export function AddressesPage() {
@@ -112,11 +113,11 @@ export function AddressesPage() {
   };
 
   return (
-    <div className="narrow">
-      <div className="profile-header">
+    <div className="narrow" style={{ display: "grid", gap: "1.25rem" }}>
+      <div className="profile-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Delivery Addresses</h1>
-          <p className="muted" style={{ margin: 0 }}>
+          <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.8rem)" }}>Delivery Addresses</h1>
+          <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }}>
             Manage your saved locations across our six delivery cities.
           </p>
         </div>
@@ -126,26 +127,48 @@ export function AddressesPage() {
         </button>
       </div>
 
-      {error && (
-        <div className="alert alert-error" role="alert" style={{ marginBottom: "1rem" }}>
-          {error}
-        </div>
-      )}
+      {error && <Alert variant="error">{error}</Alert>}
 
       {showForm && (
-        <div className="card" style={{ marginBottom: "1.25rem" }}>
-          <h2 style={{ marginTop: 0 }}>{editingId ? "Edit Address" : "New Delivery Address"}</h2>
+        <div className="card">
+          <h2 style={{ marginTop: 0, fontSize: "1.12rem" }}>
+            {editingId ? "Edit Address" : "New Delivery Address"}
+          </h2>
           <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
-            <div className="field">
-              <label htmlFor="addr-label">Label</label>
-              <input
-                id="addr-label"
-                className="input"
-                required
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Home / Work"
-              />
+            <div className="two-col">
+              <div className="field">
+                <label htmlFor="addr-label">Label</label>
+                <input
+                  id="addr-label"
+                  className="input"
+                  required
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="Home / Work"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="addr-city">City</label>
+                <select
+                  id="addr-city"
+                  className="select"
+                  value={city}
+                  onChange={(e) => {
+                    const nextCity = e.target.value as City;
+                    setCity(nextCity);
+                    if (!editingId) {
+                      setLatitude(String(CITY_FALLBACK_COORDINATES[nextCity].lat));
+                      setLongitude(String(CITY_FALLBACK_COORDINATES[nextCity].lng));
+                    }
+                  }}
+                >
+                  {SIX_CITIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="field">
@@ -161,30 +184,7 @@ export function AddressesPage() {
               />
             </div>
 
-            <div className="field">
-              <label htmlFor="addr-city">City</label>
-              <select
-                id="addr-city"
-                className="select"
-                value={city}
-                onChange={(e) => {
-                  const nextCity = e.target.value as City;
-                  setCity(nextCity);
-                  if (!editingId) {
-                    setLatitude(String(CITY_FALLBACK_COORDINATES[nextCity].lat));
-                    setLongitude(String(CITY_FALLBACK_COORDINATES[nextCity].lng));
-                  }
-                }}
-              >
-                {SIX_CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+            <div className="two-col">
               <div className="field">
                 <label htmlFor="addr-lat">Latitude</label>
                 <input
@@ -237,105 +237,83 @@ export function AddressesPage() {
       )}
 
       {loading ? (
-        <p className="muted">Loading saved addresses...</p>
-      ) : addresses.length === 0 ? (
-        <div className="card" style={{ textAlign: "center" }}>
-          <MapPin size={28} color="#ff6b35" />
-          <h2 style={{ marginBottom: "0.35rem" }}>No saved addresses yet</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            Add a delivery address so Twiggy Genie can estimate delivery ETAs accurately.
-          </p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={openCreateForm}>
-            Add Your First Address
-          </button>
+        <div className="card-list">
+          <Skeleton height={88} />
+          <Skeleton height={88} />
         </div>
+      ) : addresses.length === 0 ? (
+        <EmptyState
+          icon={<MapPin size={26} />}
+          title="No saved addresses yet"
+          description="Add a delivery address so Twiggy Genie can calculate distance-based ETAs accurately."
+          action={
+            <button type="button" className="btn btn-primary btn-sm" onClick={openCreateForm}>
+              Add Your First Address
+            </button>
+          }
+        />
       ) : (
         <div className="card-list">
           {addresses.map((addr) => (
-            <article key={addr.id} className="card">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: "0.75rem"
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <strong>{addr.label}</strong>
-                    {addr.isDefault && (
-                      <span className="badge-default">
-                        <Check size={12} /> Default
-                      </span>
-                    )}
-                  </div>
-                  <p style={{ margin: "0.35rem 0 0.25rem" }}>{addr.addressLine}</p>
-                  <p className="muted" style={{ margin: 0 }}>
-                    {addr.city} ({addr.latitude.toFixed(4)}, {addr.longitude.toFixed(4)})
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                  {!addr.isDefault && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => void handleSetDefault(addr.id)}
-                    >
-                      Set as Default
-                    </button>
+            <article key={addr.id} className="card address-item-card">
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <strong>{addr.label}</strong>
+                  {addr.isDefault && (
+                    <Badge tone="success">
+                      <Check size={12} /> Default
+                    </Badge>
                   )}
+                </div>
+                <p style={{ margin: "0.35rem 0 0.25rem", fontSize: "0.94rem" }}>{addr.addressLine}</p>
+                <p className="muted" style={{ margin: 0, fontSize: "0.82rem" }}>
+                  {addr.city} · ({addr.latitude.toFixed(4)}, {addr.longitude.toFixed(4)})
+                </p>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                {!addr.isDefault && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => openEditForm(addr)}
-                    aria-label={`Edit ${addr.label}`}
+                    onClick={() => void handleSetDefault(addr.id)}
                   >
-                    <Pencil size={14} />
+                    Set as Default
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => setConfirmDeleteId(addr.id)}
-                    aria-label={`Delete ${addr.label}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => openEditForm(addr)}
+                  aria-label={`Edit ${addr.label}`}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => setConfirmDeleteId(addr.id)}
+                  aria-label={`Delete ${addr.label}`}
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </article>
           ))}
         </div>
       )}
 
-      {confirmDeleteId && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="del-addr-title">
-          <div className="modal-card">
-            <h2 id="del-addr-title" style={{ marginTop: 0 }}>Delete Address?</h2>
-            <p className="muted">
-              This removes the saved address from your profile. Past orders keep their original
-              delivery snapshot.
-            </p>
-            <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setConfirmDeleteId(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void handleDelete(confirmDeleteId)}
-              >
-                Delete Address
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete Address?"
+        message="This removes the saved address from your profile. Past orders retain their delivery snapshot."
+        confirmLabel="Delete Address"
+        destructive
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId) void handleDelete(confirmDeleteId);
+        }}
+      />
     </div>
   );
 }

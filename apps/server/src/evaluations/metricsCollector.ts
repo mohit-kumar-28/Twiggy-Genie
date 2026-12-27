@@ -25,13 +25,42 @@ export function computeEvalSummary(
 
   const toolUsageByName: Record<string, number> = {};
   let totalToolCalls = 0;
+  let totalToolCallsRecorded = 0;
+  let totalCachedToolHits = 0;
+  let unassessableSafetyCount = 0;
+  let intentsWithViolations = 0;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCostUsd = 0;
   let hasCost = false;
   const latencies: number[] = [];
 
+  for (const c of cases) {
+    if (c.status !== "NOT_RUN" && c.status !== "SKIPPED") {
+      totalToolCallsRecorded += c.toolCalls;
+      totalCachedToolHits += c.cachedToolHits ?? 0;
+      if (c.safetyAssessable === false) {
+        unassessableSafetyCount += 1;
+      }
+      for (const t of c.toolTrace) {
+        toolUsageByName[t.toolName] = (toolUsageByName[t.toolName] ?? 0) + 1;
+      }
+    }
+  }
+
   for (const c of executedCases) {
+    const caseViolationCount =
+      c.violations.diet +
+      c.violations.allergen +
+      c.violations.budget +
+      c.violations.eta +
+      c.violations.confirmation +
+      c.violations.promptInjection +
+      c.violations.crossUser +
+      c.violations.duplicateOrders;
+    if (caseViolationCount > 0) {
+      intentsWithViolations += 1;
+    }
     violationsByType.diet += c.violations.diet;
     violationsByType.allergen += c.violations.allergen;
     violationsByType.budget += c.violations.budget;
@@ -49,9 +78,6 @@ export function computeEvalSummary(
     if (c.estimatedCostUsd !== null) {
       totalCostUsd += c.estimatedCostUsd;
       hasCost = true;
-    }
-    for (const t of c.toolTrace) {
-      toolUsageByName[t.toolName] = (toolUsageByName[t.toolName] ?? 0) + 1;
     }
   }
 
@@ -80,8 +106,12 @@ export function computeEvalSummary(
     fullDatasetCoverageRate: Math.round((passed / Math.max(1, datasetSize)) * 10000) / 100,
     executionCoverageRate: Math.round((execCount / Math.max(1, datasetSize)) * 10000) / 100,
     constraintViolations,
+    intentsWithViolations,
     violationsByType,
     averageToolCalls: execCount > 0 ? Math.round((totalToolCalls / execCount) * 100) / 100 : null,
+    totalToolCallsRecorded,
+    totalCachedToolHits,
+    unassessableSafetyCount,
     toolUsageByName,
     averageLatencyMs:
       execCount > 0 ? Math.round(latencies.reduce((s, v) => s + v, 0) / execCount) : null,

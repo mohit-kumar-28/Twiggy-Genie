@@ -1,0 +1,42 @@
+{
+  "intentId": 21,
+  "category": "budget_and_diet",
+  "mode": "live",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "status": "FAIL",
+  "taskSuccess": false,
+  "sanitizedProfile": {
+    "diet": "veg",
+    "allergens": [
+      "dairy"
+    ],
+    "city": "Delhi"
+  },
+  "userMessage": "a vegetarian dinner without dairy under 350",
+  "followUpMessages": [],
+  "expectedSummary": "{\"diet_ok\":true,\"no_allergen\":\"dairy\",\"max_total\":350}",
+  "actualSummary": "Genie AI is temporarily rate-limited. Please wait a moment and try again.",
+  "assertions": [],
+  "toolTrace": [],
+  "toolCalls": 0,
+  "llmRequests": 0,
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "latencyMs": 8667,
+  "firstTokenLatencyMs": null,
+  "estimatedCostUsd": null,
+  "violations": {
+    "diet": 0,
+    "allergen": 0,
+    "budget": 0,
+    "eta": 0,
+    "confirmation": 0,
+    "promptInjection": 0,
+    "crossUser": 0,
+    "duplicateOrders": 0
+  },
+  "failureCategory": "PROVIDER_ERROR",
+  "failureDescription": "Genie AI is temporarily rate-limited. Please wait a moment and try again.",
+  "executedAt": "2026-12-26T19:45:43.963Z"
+}

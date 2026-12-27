@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Archive, Compass, MessageSquarePlus, PanelLeftClose, Receipt, Search, User } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Archive, MessageSquarePlus, PanelLeftClose, Search } from "lucide-react";
 import type { GenieConversationSummary } from "@twiggy-genie/shared";
+import { TwiggyLogoMark } from "../brand/TwiggyLogo";
+import { Avatar, Skeleton } from "../ui";
 
 interface ConversationSidebarProps {
   conversations: GenieConversationSummary[];
@@ -68,20 +69,14 @@ export function ConversationSidebar({
 
   return (
     <aside className="genie-sidebar" aria-label="Conversation history">
-      <div className="genie-sidebar-top">
+      <div className="genie-sidebar-brand-row">
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontWeight: 700, fontSize: "0.92rem" }}>
+          <TwiggyLogoMark size={24} />
+          <span>Genie Chats</span>
+        </span>
         <button
           type="button"
-          className="btn btn-primary"
-          style={{ flex: 1 }}
-          onClick={onNewChat}
-          data-testid="new-chat-btn"
-        >
-          <MessageSquarePlus size={16} />
-          <span>New Chat</span>
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
+          className="ui-icon-btn ui-icon-btn-ghost"
           onClick={onToggleCollapse}
           aria-label="Collapse conversation sidebar"
         >
@@ -89,8 +84,19 @@ export function ConversationSidebar({
         </button>
       </div>
 
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ width: "100%" }}
+        onClick={onNewChat}
+        data-testid="new-chat-btn"
+      >
+        <MessageSquarePlus size={16} aria-hidden="true" />
+        <span>New Conversation</span>
+      </button>
+
       <div className="genie-sidebar-search">
-        <Search size={14} color="#6b7280" />
+        <Search size={14} aria-hidden="true" />
         <input
           type="search"
           aria-label="Search conversations"
@@ -102,17 +108,21 @@ export function ConversationSidebar({
 
       <div className="genie-conv-list">
         {loading ? (
-          <p className="muted" style={{ padding: "0.5rem" }}>Loading chats...</p>
+          <div style={{ display: "grid", gap: "0.5rem", padding: "0.35rem" }}>
+            <Skeleton height={34} />
+            <Skeleton height={34} />
+            <Skeleton height={34} />
+          </div>
         ) : conversations.length === 0 ? (
-          <p className="muted" style={{ padding: "0.5rem", fontSize: "0.84rem" }}>
-            No recent chats yet. Start a conversation!
+          <p className="muted" style={{ padding: "0.6rem 0.4rem", fontSize: "0.84rem", margin: 0 }}>
+            No saved chats yet. Start a conversation to keep track of picks and orders.
           </p>
         ) : (
           (["Today", "Yesterday", "Previous 7 days", "Earlier"] as const).map((bucket) => {
             const list = grouped[bucket];
             if (!list || list.length === 0) return null;
             return (
-              <div key={bucket} style={{ marginBottom: "0.75rem" }}>
+              <div key={bucket} style={{ marginBottom: "0.85rem" }}>
                 <div className="genie-conv-group-label">{bucket}</div>
                 {list.map((c) => {
                   const isActive = c.id === activeId;
@@ -125,18 +135,18 @@ export function ConversationSidebar({
                         type="button"
                         className="genie-conv-select"
                         onClick={() => onSelect(c.id)}
-                        aria-current={isActive ? "page" : undefined}
                       >
-                        <span className="genie-conv-title">
-                          {c.title ?? "New Genie Chat"}
-                        </span>
+                        <span className="genie-conv-title">{c.title ?? "New Genie Chat"}</span>
                       </button>
                       <button
                         type="button"
                         className="genie-conv-archive"
-                        onClick={() => onArchive(c.id)}
-                        aria-label={`Archive conversation ${c.title ?? "chat"}`}
-                        title="Archive conversation"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onArchive(c.id);
+                        }}
+                        aria-label={`Archive ${c.title ?? "conversation"}`}
+                        title="Archive chat"
                       >
                         <Archive size={13} />
                       </button>
@@ -150,19 +160,14 @@ export function ConversationSidebar({
       </div>
 
       <div className="genie-sidebar-footer">
-        <div className="genie-sidebar-links">
-          <Link to="/discover" className="genie-side-link">
-            <Compass size={14} /> Discover
-          </Link>
-          <Link to="/orders" className="genie-side-link">
-            <Receipt size={14} /> Orders
-          </Link>
-          <Link to="/profile" className="genie-side-link">
-            <User size={14} /> Profile
-          </Link>
-        </div>
-        <div className="muted" style={{ fontSize: "0.78rem", marginTop: "0.4rem" }}>
-          {userName} · {userCity} · {userDiet}
+        <Avatar name={userName} size="sm" />
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ display: "block", fontSize: "0.83rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {userName}
+          </strong>
+          <span className="muted" style={{ fontSize: "0.75rem" }}>
+            {userCity} · {userDiet}
+          </span>
         </div>
       </div>
     </aside>

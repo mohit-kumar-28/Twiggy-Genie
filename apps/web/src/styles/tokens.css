@@ -1,0 +1,163 @@
+/* ==========================================================================
+   Twiggy Genie Design System Tokens (Phase 15A)
+   Light theme default + balanced Dark theme + WCAG 2.2 AA contrast
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Brand & Accent (WCAG AA >= 4.5:1 for #FFFFFF text on primary) */
+  --color-primary: #D24106;
+  --color-primary-hover: #B83703;
+  --color-primary-active: #9E2E02;
+  --color-accent-text: #B83703;
+  --color-primary-soft: #FFF1E8;
+  --color-primary-subtle: #FFF8F3;
+  --color-on-primary: #FFFFFF;
+
+  /* Surfaces & Backgrounds */
+  --color-bg: #FFFFFF;
+  --color-bg-secondary: #F8F9FB;
+  --color-bg-warm: #FFFAF6;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-surface-subtle: #F4F4F5;
+
+  /* Text Hierarchy */
+  --color-text: #18181B;
+  --color-text-secondary: #52525B;
+  --color-text-muted: #71717A;
+
+  /* Borders & Dividers */
+  --color-border: #E4E4E7;
+  --color-border-strong: #D4D4D8;
+
+  /* Semantic Status */
+  --color-success: #15803D;
+  --color-success-bg: #F0FDF4;
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-error: #B91C1C;
+  --color-error-bg: #FEF2F2;
+  --color-info: #2563EB;
+  --color-info-bg: #EFF6FF;
+
+  /* Overlay, Focus & Shadows */
+  --color-overlay: rgba(24, 24, 27, 0.48);
+  --color-focus: #DE4B0D;
+  --shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-sm: 0 2px 6px rgba(24, 24, 27, 0.06);
+  --shadow-md: 0 8px 24px rgba(24, 24, 27, 0.08);
+  --shadow-lg: 0 16px 40px rgba(24, 24, 27, 0.12);
+
+  /* Typography */
+  --font-heading: "Plus Jakarta Sans", "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", "Noto Sans Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-btn: 12px;
+  --radius-card: 18px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* Spacing Scale (4px baseline) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Layout */
+  --nav-height: 68px;
+  --mobile-nav-height: 64px;
+  --container-max: 1240px;
+
+  /* Transitions */
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 140ms;
+  --duration-std: 210ms;
+  --duration-drawer: 260ms;
+
+  /* Compatibility aliases for existing styles */
+  --primary: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+  --primary-soft: var(--color-primary-soft);
+  --bg: var(--color-bg-warm);
+  --surface: var(--color-surface);
+  --text: var(--color-text);
+  --muted: var(--color-text-muted);
+  --border: var(--color-border);
+  --success: var(--color-success);
+  --success-bg: var(--color-success-bg);
+  --error: var(--color-error);
+  --error-bg: var(--color-error-bg);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #D24106;
+  --color-primary-hover: #B83703;
+  --color-primary-active: #9E2E02;
+  --color-accent-text: #FF824D;
+  --color-primary-soft: rgba(249, 101, 34, 0.16);
+  --color-primary-subtle: rgba(249, 101, 34, 0.09);
+  --color-on-primary: #FFFFFF;
+
+  --color-bg: #111113;
+  --color-bg-secondary: #16161A;
+  --color-bg-warm: #141417;
+  --color-surface: #1B1B1F;
+  --color-surface-elevated: #242429;
+  --color-surface-subtle: #2A2A31;
+
+  --color-text: #FAFAFA;
+  --color-text-secondary: #D4D4D8;
+  --color-text-muted: #A1A1AA;
+
+  --color-border: #34343B;
+  --color-border-strong: #464652;
+
+  --color-success: #4ADE80;
+  --color-success-bg: rgba(21, 128, 61, 0.22);
+  --color-warning: #FBBF24;
+  --color-warning-bg: rgba(180, 83, 9, 0.22);
+  --color-error: #FCA5A5;
+  --color-error-bg: rgba(220, 38, 38, 0.22);
+  --color-info: #60A5FA;
+  --color-info-bg: rgba(37, 99, 235, 0.22);
+
+  --color-overlay: rgba(0, 0, 0, 0.72);
+  --color-focus: #FF824D;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.65);
+
+  --bg: var(--color-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-std: 0ms;
+    --duration-drawer: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

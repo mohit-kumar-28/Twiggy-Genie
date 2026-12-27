@@ -2,6 +2,7 @@ import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatInrFromPaise, MAX_CART_ITEM_QUANTITY } from "@twiggy-genie/shared";
 import { useCart } from "../../context/CartContext";
+import { FoodImage } from "../ui";
 
 interface GenieCartPanelProps {
   onReviewOrder: () => void;
@@ -23,8 +24,8 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
   return (
     <aside className="genie-cart-panel" aria-label="Live cart">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ margin: 0, fontSize: "1.05rem", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-          <ShoppingBag size={16} color="#ff6b35" />
+        <h2 style={{ margin: 0, fontSize: "1.02rem", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+          <ShoppingBag size={16} style={{ color: "var(--color-accent-text)" }} aria-hidden="true" />
           <span>Your Cart ({itemCount})</span>
         </h2>
         {itemCount > 0 && (
@@ -41,31 +42,47 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
       </div>
 
       {!cart || cart.items.length === 0 ? (
-        <div className="muted" style={{ fontSize: "0.86rem", padding: "1.5rem 0", textAlign: "center" }}>
-          Your cart is empty. Ask Genie for dishes or click Add on any recommendation.
+        <div className="genie-cart-empty">
+          <div className="genie-cart-empty-icon" aria-hidden="true">
+            <ShoppingBag size={26} />
+          </div>
+          <strong>Your cart is waiting for something delicious.</strong>
+          <p className="muted" style={{ fontSize: "0.82rem", margin: 0 }}>
+            Ask Genie for recommendations or tap Add on any suggested dish.
+          </p>
         </div>
       ) : (
         <>
           {cart.restaurant && (
-            <div style={{ fontSize: "0.84rem" }}>
+            <div className="genie-cart-rest">
               <strong>{cart.restaurant.name}</strong>
-              <div className="muted">
+              <span className="muted" style={{ fontSize: "0.78rem" }}>
                 {cart.restaurant.cuisine} · {cart.estimatedDeliveryMinutes ?? "-"}m ETA
-              </div>
+              </span>
             </div>
           )}
 
           <div className="genie-cart-items">
             {cart.items.map((item) => (
               <div key={item.id} className="genie-cart-row" data-testid={`genie-cart-item-${item.dishId}`}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: "0.86rem" }}>{item.dishName}</div>
-                  <div className="muted" style={{ fontSize: "0.78rem" }}>
-                    {formatInrFromPaise(item.unitPricePaise)} each
+                <FoodImage
+                  dishName={item.dishName}
+                  cuisine={cart.restaurant?.cuisine}
+                  width={42}
+                  height={42}
+                  className="genie-cart-item-img"
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: "0.84rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {item.dishName}
+                  </div>
+                  <div className="muted" style={{ fontSize: "0.76rem" }}>
+                    {formatInrFromPaise(item.unitPricePaise)} × {item.quantity} ={" "}
+                    <strong>{formatInrFromPaise(item.lineTotalPaise)}</strong>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
                   <div className="qty-control">
                     <button
                       type="button"
@@ -94,7 +111,7 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
                     onClick={() => void removeItem(item.id)}
                     aria-label={`Remove ${item.dishName}`}
                   >
-                    <Trash2 size={13} color="#dc2626" />
+                    <Trash2 size={13} style={{ color: "var(--color-error)" }} />
                   </button>
                 </div>
               </div>
@@ -110,6 +127,18 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
               <dt>Delivery</dt>
               <dd>{formatInrFromPaise(cart.pricing.deliveryFeePaise)}</dd>
             </div>
+            {cart.pricing.packagingFeePaise > 0 && (
+              <div>
+                <dt>Packaging</dt>
+                <dd>{formatInrFromPaise(cart.pricing.packagingFeePaise)}</dd>
+              </div>
+            )}
+            {cart.pricing.taxPaise > 0 && (
+              <div>
+                <dt>Taxes</dt>
+                <dd>{formatInrFromPaise(cart.pricing.taxPaise)}</dd>
+              </div>
+            )}
             <div className="summary-total">
               <dt>Total</dt>
               <dd data-testid="genie-cart-total">{formatInrFromPaise(totalPaise)}</dd>
@@ -118,9 +147,14 @@ export function GenieCartPanel({ onReviewOrder, reviewDisabled }: GenieCartPanel
 
           {budgetPaise !== null && (
             <div className="budget-box" style={{ marginTop: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem" }}>
                 <span>Budget {formatInrFromPaise(budgetPaise)}</span>
-                <span style={{ color: overBudget ? "#dc2626" : "#15803d", fontWeight: 600 }}>
+                <span
+                  style={{
+                    color: overBudget ? "var(--color-error)" : "var(--color-success)",
+                    fontWeight: 600
+                  }}
+                >
                   {overBudget
                     ? `Over by ${formatInrFromPaise(Math.abs(remainingPaise ?? 0))}`
                     : `${formatInrFromPaise(remainingPaise ?? 0)} left`}

@@ -12,17 +12,18 @@ build/
 .env
 .env.local
 .env.*.local
+.env.production
+
 
 # Ignored dataset download & local Postgres data
 data/
 .postgres/
 playwright-report/
 test-results/
+artifacts/
 
 # Logs & OS
 *.log
 npm-debug.log*
 .DS_Store
 Thumbs.db
-
-.env.production

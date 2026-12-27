@@ -50,8 +50,11 @@ async function main() {
         const sr = (await tools.search_restaurants.execute!(
           { open_only: true, max_price: 300, limit: 3 },
           { toolCallId: "hg-2a", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
-        const dish = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes)[0];
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+        };
+        const dish = (sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes))[0];
         await tools.add_to_cart.execute!(
           { operation: "add", dish_id: dish.dish_id, quantity: 1 },
           { toolCallId: "hg-2b", messages, context: {} }

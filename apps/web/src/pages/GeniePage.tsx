@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { MapPin, Menu, ShoppingBag, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy, MapPin, Menu, ShoppingBag, Sparkles, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import { TwiggyLogoMark } from "../components/brand/TwiggyLogo";
 import { ChatComposer } from "../components/genie/ChatComposer";
 import { ConversationSidebar } from "../components/genie/ConversationSidebar";
 import { DishRecommendationCard } from "../components/genie/DishRecommendationCard";
@@ -14,7 +15,9 @@ import {
 } from "../components/genie/GenieActionCards";
 import { GenieCartPanel } from "../components/genie/GenieCartPanel";
 import { GenieWelcome } from "../components/genie/GenieWelcome";
+import { SafeMarkdown } from "../components/genie/SafeMarkdown";
 import { ToolActivity } from "../components/genie/ToolActivity";
+import { Skeleton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useGenieChat } from "../hooks/useGenieChat";
@@ -24,13 +27,25 @@ export function GeniePage() {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const { auth } = useAuth();
-  const { addItem, itemCount, openDrawer } = useCart();
+  const { addItem, cart, itemCount, openDrawer } = useCart();
 
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => {
+    try {
+      const draft = sessionStorage.getItem("twiggy_draft_prompt");
+      if (draft) {
+        sessionStorage.removeItem("twiggy_draft_prompt");
+        return draft;
+      }
+    } catch {
+      // ignore storage failure
+    }
+    return "";
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [addingDishId, setAddingDishId] = useState<string | null>(null);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [voiceRepliesEnabled, setVoiceRepliesEnabled] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -94,6 +109,40 @@ export function GeniePage() {
       }
     } finally {
       setAddingDishId(null);
+    }
+  };
+
+  const filteredSuggestions = useMemo(() => {
+    if (agentError || streaming) return [];
+    const lastAssistant = [...messages].reverse().find((m) => m.role === "ASSISTANT");
+    const hasOrderableRecs = Boolean(
+      lastAssistant?.recommendations?.some(
+        (d) => d.can_order_now !== false && d.is_open !== false && d.is_available !== false
+      )
+    );
+    const hasNonEmptyCart = Boolean(cart && cart.items.length > 0);
+    const hasTrackableOrder = Boolean(lastAssistant?.trackingOrderId || lastAssistant?.placedOrder);
+
+    return suggestions.filter((s) => {
+      const lower = s.toLowerCase();
+      if (/first|second|third|add the/.test(lower) && !hasOrderableRecs) return false;
+      if (/(preview order|review order|make it two|view cart|edit cart)/.test(lower) && !hasNonEmptyCart) {
+        return false;
+      }
+      if (/yes,?\s*(place|confirm)|confirm order/.test(lower) && convState !== "AWAITING_ORDER_CONFIRMATION" && convState !== "AWAITING_HIGH_VALUE_CONFIRMATION") {
+        return false;
+      }
+      if (/track/.test(lower) && !hasTrackableOrder) return false;
+      return true;
+    });
+  }, [agentError, streaming, messages, cart, suggestions, convState]);
+  const copyMessage = async (msgId: string, text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedMsgId(msgId);
+      setTimeout(() => setCopiedMsgId((curr) => (curr === msgId ? null : curr)), 1800);
+    } catch {
+      // ignore clipboard unavailability
     }
   };
 
@@ -177,7 +226,7 @@ export function GeniePage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
             <button
               type="button"
-              className="btn btn-secondary btn-sm genie-mobile-only"
+              className="ui-icon-btn ui-icon-btn-secondary genie-mobile-only"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open conversations"
             >
@@ -186,14 +235,14 @@ export function GeniePage() {
             {sidebarCollapsed && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm genie-desktop-only"
+                className="ui-icon-btn ui-icon-btn-secondary genie-desktop-only"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand sidebar"
               >
                 <Menu size={16} />
               </button>
             )}
-            <Sparkles size={17} color="#ff6b35" />
+            <Sparkles size={16} style={{ color: "var(--color-accent-text)", flexShrink: 0 }} aria-hidden="true" />
             <strong className="genie-header-title">
               {activeConversation?.title ?? "Genie AI"}
             </strong>
@@ -201,7 +250,7 @@ export function GeniePage() {
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <span className="tag-soft" style={{ fontSize: "0.78rem" }}>
-              <MapPin size={12} style={{ verticalAlign: "middle" }} /> {auth.profile.city}
+              <MapPin size={12} aria-hidden="true" /> {auth.profile.city}
             </span>
             <button
               type="button"
@@ -217,9 +266,11 @@ export function GeniePage() {
 
         <div className="genie-messages" role="log" aria-live="polite" aria-relevant="additions">
           {loadingConv ? (
-            <p className="muted" style={{ textAlign: "center", padding: "2rem" }}>
-              Loading conversation...
-            </p>
+            <div style={{ display: "grid", gap: "0.75rem", padding: "1rem" }} role="status" aria-label="Loading conversation">
+              <Skeleton height={24} width="60%" />
+              <Skeleton height={68} width="85%" />
+              <Skeleton height={24} width="45%" />
+            </div>
           ) : messages.length === 0 && !streaming ? (
             <GenieWelcome
               userName={auth.user.name}
@@ -235,6 +286,12 @@ export function GeniePage() {
                 key={msg.id}
                 className={`genie-msg-row ${msg.role === "USER" ? "user" : "assistant"}`}
               >
+                {msg.role === "ASSISTANT" && (
+                  <div className="genie-assistant-avatar" aria-hidden="true">
+                    <TwiggyLogoMark size={26} />
+                  </div>
+                )}
+
                 <div className={`genie-bubble ${msg.role === "USER" ? "user" : "assistant"}`}>
                   {msg.role === "ASSISTANT" && msg.toolTrace && msg.toolTrace.length > 0 && (
                     <ToolActivity
@@ -248,7 +305,13 @@ export function GeniePage() {
                     />
                   )}
 
-                  <div className="genie-msg-text">{msg.content}</div>
+                  <div className="genie-msg-text">
+                    {msg.role === "ASSISTANT" ? (
+                      <SafeMarkdown content={msg.content} />
+                    ) : (
+                      msg.content
+                    )}
+                  </div>
 
                   {msg.recommendations && msg.recommendations.length > 0 && (
                     <div className="genie-rec-grid">
@@ -299,6 +362,23 @@ export function GeniePage() {
                         onKeep={() => void handleSend("No")}
                       />
                     )}
+
+                  {msg.role === "ASSISTANT" && (
+                    <div className="genie-msg-foot">
+                      <span className="muted" style={{ fontSize: "0.72rem" }}>
+                        {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <button
+                        type="button"
+                        className="genie-copy-btn"
+                        onClick={() => void copyMessage(msg.id, msg.content)}
+                        aria-label="Copy response"
+                      >
+                        {copiedMsgId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))
@@ -306,17 +386,24 @@ export function GeniePage() {
 
           {streaming && (
             <div className="genie-msg-row assistant">
+              <div className="genie-assistant-avatar" aria-hidden="true">
+                <TwiggyLogoMark size={26} />
+              </div>
               <div className="genie-bubble assistant" data-testid="genie-streaming-bubble">
                 {liveTools.length > 0 && <ToolActivity items={liveTools} />}
                 <div className="genie-msg-text">
-                  {streamingText || "Thinking..."}
+                  {streamingText ? (
+                    <SafeMarkdown content={streamingText} />
+                  ) : (
+                    <span className="genie-thinking-dots">Checking verified options…</span>
+                  )}
                 </div>
               </div>
             </div>
           )}
 
           {cartNotice && (
-            <div className="alert alert-success" role="status" style={{ padding: "0.5rem 0.75rem" }}>
+            <div className="alert alert-success" role="status" style={{ padding: "0.55rem 0.85rem" }}>
               {cartNotice}
             </div>
           )}
@@ -325,6 +412,7 @@ export function GeniePage() {
             <AgentErrorCard
               code={agentError.code}
               message={agentError.message}
+              retryAfterSeconds={agentError.retryAfterSeconds}
               onRetry={lastFailedInput ? () => void handleSend(lastFailedInput) : undefined}
             />
           )}
@@ -338,7 +426,7 @@ export function GeniePage() {
           onSend={() => void handleSend()}
           onStop={stopStreaming}
           streaming={streaming}
-          suggestions={suggestions}
+          suggestions={filteredSuggestions}
           onSelectSuggestion={(s) => void handleSend(s)}
           voiceState={voice.state}
           voiceElapsedSeconds={voice.elapsedSeconds}

@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, CheckCircle2, MapPin, ShieldCheck, Sparkles, Utensils } from "lucide-react";
 import {
   ALLERGEN_OPTIONS,
+  CITY_FALLBACK_COORDINATES,
   DIET_OPTIONS,
   SIX_CITIES,
   type Allergen,
@@ -10,7 +11,16 @@ import {
   type Diet
 } from "@twiggy-genie/shared";
 import { useAuth } from "../context/AuthContext";
-import { ApiClientError } from "../lib/api";
+import { ApiClientError, api } from "../lib/api";
+import { TwiggyBrand } from "../components/brand/TwiggyLogo";
+import { Alert, Button, Input, PasswordInput, Select } from "../components/ui";
+
+const DIET_DESCRIPTIONS: Record<Diet, string> = {
+  veg: "100% vegetarian dishes",
+  nonveg: "All cuisines including meat & seafood",
+  jain: "No onion, garlic, or root vegetables",
+  eggetarian: "Vegetarian dishes plus egg preparations"
+};
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -20,11 +30,13 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [city, setCity] = useState<City>("Bengaluru");
   const [diet, setDiet] = useState<Diet>("veg");
   const [allergens, setAllergens] = useState<Allergen[]>([]);
   const [budget, setBudget] = useState("500");
+  const [addressLabel, setAddressLabel] = useState("");
+  const [addressLine, setAddressLine] = useState("");
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -36,6 +48,7 @@ export function RegisterPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
 
     if (name.trim().length < 2) {
@@ -64,6 +77,22 @@ export function RegisterPage() {
         allergens,
         budget: parsedBudget
       });
+
+      if (addressLine.trim().length >= 5) {
+        try {
+          await api.createAddress({
+            label: addressLabel.trim() || "Home",
+            addressLine: addressLine.trim(),
+            city,
+            latitude: CITY_FALLBACK_COORDINATES[city].lat,
+            longitude: CITY_FALLBACK_COORDINATES[city].lng,
+            isDefault: true
+          });
+        } catch {
+          // Non-fatal: profile/account already created cleanly
+        }
+      }
+
       navigate("/profile");
     } catch (err) {
       setError(
@@ -75,160 +104,242 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="narrow">
-      <div className="card">
-        <h1 style={{ marginTop: 0, marginBottom: "0.35rem" }}>Create your account</h1>
+    <div className="auth-split auth-split-wide">
+      <aside className="auth-showcase" aria-hidden="true">
+        <div className="auth-showcase-img-wrap">
+          <img
+            src="/images/food/paneer-dish.jpg"
+            alt=""
+            width={640}
+            height={420}
+            loading="eager"
+          />
+        </div>
+        <div className="auth-showcase-content">
+          <span className="auth-pill">
+            <Sparkles size={14} /> Guided Onboarding
+          </span>
+          <h2>Set your tastes once. Genie remembers.</h2>
+          <p>
+            Configure your dietary profile, allergen safeguards, default ₹ budget, and home city so
+            every search and AI recommendation fits right out of the box.
+          </p>
+          <ul className="auth-checklist">
+            <li><CheckCircle2 size={15} /> Step 1: Account credentials</li>
+            <li><CheckCircle2 size={15} /> Step 2: Diet &amp; 7 allergen filters</li>
+            <li><CheckCircle2 size={15} /> Step 3: Home city &amp; optional address</li>
+          </ul>
+        </div>
+      </aside>
+
+      <section className="card auth-form-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", marginBottom: "1rem", flexWrap: "wrap" }}>
+          <TwiggyBrand variant="full" size="sm" />
+          <div className="onboarding-stepper" aria-label="Onboarding steps">
+            {[
+              { n: 1 as const, label: "Account" },
+              { n: 2 as const, label: "Preferences" },
+              { n: 3 as const, label: "Location" }
+            ].map((s) => (
+              <a
+                key={s.n}
+                href={`#onboard-step-${s.n}`}
+                className={`stepper-pill ${activeStep === s.n ? "active" : ""}`}
+                onClick={() => setActiveStep(s.n)}
+              >
+                <span>{s.n}. {s.label}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <h1 style={{ marginTop: 0, marginBottom: "0.3rem" }}>Create your account</h1>
         <p className="muted" style={{ marginTop: 0, marginBottom: "1.25rem" }}>
-          Save your dietary preferences, allergens, and default budget.
+          Save your dietary preferences, allergens, and default budget in under a minute.
         </p>
 
         {error && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: "1rem" }}>
-            {error}
+          <div style={{ marginBottom: "1rem" }}>
+            <Alert variant="error">{error}</Alert>
           </div>
         )}
 
         <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label htmlFor="reg-name">Full Name</label>
-            <input
-              id="reg-name"
-              className="input"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Rahul Sharma"
-            />
-          </div>
+          {/* Step 1: Account */}
+          <div id="onboard-step-1" className="onboard-section" onFocus={() => setActiveStep(1)}>
+            <div className="onboard-section-head">
+              <span className="onboard-badge">Step 1</span>
+              <strong>Account Details</strong>
+            </div>
 
-          <div className="field">
-            <label htmlFor="reg-email">Email Address</label>
-            <input
-              id="reg-email"
-              className="input"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="rahul@example.com"
-            />
-          </div>
+            <div className="two-col">
+              <Input
+                id="reg-name"
+                label="Full Name"
+                type="text"
+                required
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Rahul Sharma"
+              />
+              <Input
+                id="reg-email"
+                label="Email Address"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="rahul@example.com"
+              />
+            </div>
 
-          <div className="field">
-            <label htmlFor="reg-password">Password</label>
-            <div className="password-wrap">
-              <input
+            <div className="two-col" style={{ marginTop: "0.75rem" }}>
+              <PasswordInput
                 id="reg-password"
-                className="input"
-                type={showPassword ? "text" : "password"}
+                label="Password"
                 required
                 minLength={8}
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 8 chars with letter & number"
+                placeholder="Min 8 chars, upper, lower & number"
               />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+              <PasswordInput
+                id="reg-confirm"
+                label="Confirm Password"
+                required
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter password"
+              />
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="reg-confirm">Confirm Password</label>
-            <input
-              id="reg-confirm"
-              className="input"
-              type={showPassword ? "text" : "password"}
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter your password"
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="reg-city">City</label>
-            <select
-              id="reg-city"
-              className="select"
-              value={city}
-              onChange={(e) => setCity(e.target.value as City)}
-            >
-              {SIX_CITIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label>Dietary Preference</label>
-            <div className="diet-grid">
-              {DIET_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`diet-card ${diet === opt.value ? "selected" : ""}`}
-                  onClick={() => setDiet(opt.value)}
-                  aria-pressed={diet === opt.value}
-                >
-                  <strong>{opt.label}</strong>
-                  <span>{opt.description}</span>
-                </button>
-              ))}
+          {/* Step 2: Dietary & Allergens */}
+          <div id="onboard-step-2" className="onboard-section" onFocus={() => setActiveStep(2)}>
+            <div className="onboard-section-head">
+              <span className="onboard-badge">Step 2</span>
+              <strong><Utensils size={14} style={{ verticalAlign: "text-bottom" }} /> Dietary &amp; Allergen Profile</strong>
             </div>
-          </div>
 
-          <div className="field">
-            <label>Food Allergens (select any that apply)</label>
-            <div className="chip-group">
-              {ALLERGEN_OPTIONS.map((opt) => {
-                const selected = allergens.includes(opt.value);
-                return (
+            <div className="field">
+              <span className="field-label-text">Dietary Preference</span>
+              <div className="diet-cards-grid">
+                {DIET_OPTIONS.map((option) => (
                   <button
-                    key={opt.value}
+                    key={option.value}
                     type="button"
-                    className={`chip ${selected ? "selected" : ""}`}
-                    onClick={() => toggleAllergen(opt.value)}
-                    aria-pressed={selected}
+                    aria-pressed={diet === option.value}
+                    className={`diet-select-card ${diet === option.value ? "active" : ""}`}
+                    onClick={() => {
+                      setDiet(option.value);
+                      setActiveStep(2);
+                    }}
                   >
-                    {opt.label}
+                    <strong>{option.label}</strong>
+                    <span className="muted">{DIET_DESCRIPTIONS[option.value]}</span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            </div>
+
+            <div className="field" style={{ marginTop: "0.85rem" }}>
+              <span className="field-label-text">Excluded Allergens</span>
+              <div className="pill-group">
+                {ALLERGEN_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={allergens.includes(option.value)}
+                    className={`pill ${allergens.includes(option.value) ? "active" : ""}`}
+                    onClick={() => {
+                      toggleAllergen(option.value);
+                      setActiveStep(2);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="reg-budget">Default Budget (₹ INR)</label>
-            <input
-              id="reg-budget"
-              className="input"
-              type="number"
-              min="0"
-              step="0.01"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-              placeholder="500"
-            />
+          {/* Step 3: City, Budget & Optional Delivery Address */}
+          <div id="onboard-step-3" className="onboard-section" onFocus={() => setActiveStep(3)}>
+            <div className="onboard-section-head">
+              <span className="onboard-badge">Step 3</span>
+              <strong><MapPin size={14} style={{ verticalAlign: "text-bottom" }} /> Delivery Location &amp; Budget</strong>
+            </div>
+
+            <div className="two-col">
+              <Select
+                id="reg-city"
+                label="Delivery City"
+                value={city}
+                onChange={(e) => setCity(e.target.value as City)}
+              >
+                {SIX_CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+
+              <Input
+                id="reg-budget"
+                label="Default Budget (₹)"
+                type="number"
+                min={0}
+                step={1}
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                placeholder="500"
+              />
+            </div>
+
+            <div className="two-col" style={{ marginTop: "0.75rem" }}>
+              <Input
+                id="reg-addr-label"
+                label="Default Address Label (Optional)"
+                type="text"
+                value={addressLabel}
+                onChange={(e) => setAddressLabel(e.target.value)}
+                placeholder="Home / Office"
+              />
+              <Input
+                id="reg-addr-line"
+                label="Street / Area Address (Optional)"
+                type="text"
+                value={addressLine}
+                onChange={(e) => setAddressLine(e.target.value)}
+                placeholder="Indiranagar 100 Feet Road"
+              />
+            </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Creating Account..." : "Create Account"}
-          </button>
+          <div className="onboard-submit-row">
+            <span className="muted" style={{ fontSize: "0.82rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+              <ShieldCheck size={15} /> All preferences stay editable anytime.
+            </span>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              rightIcon={<ArrowRight size={16} />}
+            >
+              {submitting ? "Creating account..." : "Create Account"}
+            </Button>
+          </div>
         </form>
 
-        <p className="muted" style={{ marginTop: "1.25rem", marginBottom: 0 }}>
-          Already have an account? <Link to="/login">Login</Link>
+        <p className="muted" style={{ marginTop: "1.15rem", marginBottom: 0 }}>
+          Already have an account? <Link to="/login">Sign in</Link>
         </p>
-      </div>
+      </section>
     </div>
   );
 }

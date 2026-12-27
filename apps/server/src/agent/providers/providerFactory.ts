@@ -90,12 +90,95 @@ export function classifyProviderError(err: unknown): AppError {
   if (msg.includes("timeout") || msg.includes("timed out")) {
     return new AppError(504, "AI_PROVIDER_TIMEOUT", "Genie AI request timed out.");
   }
+  if (msg.includes("stream") && (msg.includes("interrupt") || msg.includes("aborted") || msg.includes("closed"))) {
+    return new AppError(502, "STREAM_INTERRUPTED", "Genie AI stream was interrupted. Please retry.");
+  }
 
   return new AppError(
     502,
     "AI_PROVIDER_UNAVAILABLE",
     "Genie AI could not process your request right now. You can still browse restaurants and manage your cart."
   );
+}
+
+function isRetryableTransientError(err: unknown): boolean {
+  const classified = classifyProviderError(err);
+  return (
+    classified.code === "AI_PROVIDER_RATE_LIMITED" ||
+    classified.code === "AI_PROVIDER_TIMEOUT" ||
+    classified.code === "AI_PROVIDER_UNAVAILABLE"
+  );
+}
+
+function parseResetDurationString(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().toLowerCase();
+  const msMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*ms$/);
+  if (msMatch) return Math.min(15_000, Math.round(Number.parseFloat(msMatch[1]!)));
+  const sMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*s?$/);
+  if (sMatch) return Math.min(15_000, Math.round(Number.parseFloat(sMatch[1]!) * 1000));
+  return null;
+}
+
+function parseRetryAfterMs(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const errObj = err as {
+    responseHeaders?: Record<string, string>;
+    lastError?: { responseHeaders?: Record<string, string>; message?: string };
+    message?: string;
+  };
+  const headers = errObj.responseHeaders ?? errObj.lastError?.responseHeaders;
+  const headerDelay =
+    parseResetDurationString(headers?.["retry-after"] ?? headers?.["Retry-After"]) ??
+    parseResetDurationString(headers?.["x-ratelimit-reset-tokens"]);
+  if (headerDelay !== null) return headerDelay;
+
+  const msg = `${errObj.message ?? ""} ${errObj.lastError?.message ?? ""}`;
+  const msgMatch = msg.match(/try again in\s+(\d+(?:\.\d+)?)\s*(ms|s)/i);
+  if (msgMatch) {
+    const val = Number.parseFloat(msgMatch[1]!);
+    const unit = msgMatch[2]!.toLowerCase();
+    return Math.min(15_000, Math.round(unit === "ms" ? val : val * 1000));
+  }
+  return null;
+}
+
+async function withBoundedRetry<T>(
+  fn: () => Promise<T>,
+  abortSignal?: AbortSignal,
+  maxAttempts = 2
+): Promise<T> {
+  let attempt = 0;
+  let lastErr: unknown;
+  while (attempt < maxAttempts) {
+    attempt += 1;
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (abortSignal?.aborted || attempt >= maxAttempts || !isRetryableTransientError(err)) {
+        throw err;
+      }
+      const retryAfter = parseRetryAfterMs(err);
+      const jitter = Math.floor(Math.random() * 250);
+      const delayMs =
+        retryAfter !== null
+          ? retryAfter + jitter
+          : Math.min(8000, 2000 * attempt + jitter);
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, delayMs);
+        abortSignal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(t);
+            reject(new AppError(504, "AI_PROVIDER_TIMEOUT", "Genie AI request timed out."));
+          },
+          { once: true }
+        );
+      });
+    }
+  }
+  throw lastErr;
 }
 
 /**
@@ -116,17 +199,21 @@ class AiSdkLlmProvider implements LlmProvider {
   }
 
   async generate(params: LlmGenerateParams): Promise<LlmGenerateResult> {
-    const result = await generateText({
-      model: this.modelFactory(),
-      system: params.system,
-      messages: params.messages,
-      tools: params.tools,
-      stopWhen: stepCountIs(this.config.maxToolSteps),
-      temperature: this.config.temperature,
-      maxOutputTokens: this.config.maxOutputTokens,
-      maxRetries: 1,
-      abortSignal: params.abortSignal
-    });
+    const result = await withBoundedRetry(
+      () =>
+        generateText({
+          model: this.modelFactory(),
+          system: params.system,
+          messages: params.messages,
+          tools: params.tools,
+          stopWhen: stepCountIs(this.config.maxToolSteps),
+          temperature: this.config.temperature,
+          maxOutputTokens: this.config.maxOutputTokens,
+          maxRetries: 0,
+          abortSignal: params.abortSignal
+        }),
+      params.abortSignal
+    );
 
     const usage = result.totalUsage;
     return {

@@ -1,0 +1,22 @@
+{
+  "runId": "eval_live_2026-12-27T09-10-38-936Z",
+  "mode": "live",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "datasetChecksum": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+  "datasetSize": 40,
+  "evaluationClockIso": "2026-12-24T07:30:00.000Z",
+  "startedAt": "2026-12-27T09:10:38.936Z",
+  "finishedAt": "2026-12-27T09:10:46.876Z",
+  "status": "COMPLETED",
+  "selectedIds": [
+    3,
+    5
+  ],
+  "pricing": {
+    "inputCostPer1MUsd": null,
+    "outputCostPer1MUsd": null,
+    "pricingSource": "unconfigured",
+    "pricingDate": "2026-12-25"
+  }
+}

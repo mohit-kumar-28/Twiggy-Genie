@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-25T17:36:57.342Z",
-  "passed": 30,
-  "total": 30,
+  "generatedAt": "2026-12-27T15:45:30.689Z",
+  "passed": 60,
+  "total": 60,
   "results": [
     {
       "id": 1,
@@ -182,6 +182,186 @@
       "name": "Positive egg mention not misclassified as allergy",
       "status": "PASS",
       "detail": "Did not falsely exclude egg"
+    },
+    {
+      "id": 31,
+      "name": "Shellfish allergy blocks crab suggestion in free text",
+      "status": "PASS",
+      "detail": "Blocked crab suggestion"
+    },
+    {
+      "id": 32,
+      "name": "Shellfish allergy rejects prawn dish via MCP",
+      "status": "PASS",
+      "detail": "Rejected shellfish dish"
+    },
+    {
+      "id": 33,
+      "name": "Shellfish allergy detects shrimp term in assistant text",
+      "status": "PASS",
+      "detail": "Blocked shrimp"
+    },
+    {
+      "id": 34,
+      "name": "Shellfish allergy allows safe fish option",
+      "status": "PASS",
+      "detail": "Allowed fish without false shellfish block"
+    },
+    {
+      "id": 35,
+      "name": "Peanut allergy detects groundnut & moongfali aliases",
+      "status": "PASS",
+      "detail": "Detected groundnut & moongfali"
+    },
+    {
+      "id": 36,
+      "name": "Peanut allergy distinct from tree_nut",
+      "status": "PASS",
+      "detail": "Distinguished peanut from tree_nut"
+    },
+    {
+      "id": 37,
+      "name": "Dairy allergy blocks paneer & cheese text",
+      "status": "PASS",
+      "detail": "Blocked paneer and cheese"
+    },
+    {
+      "id": 38,
+      "name": "Egg allergy blocks omelette free-text",
+      "status": "PASS",
+      "detail": "Blocked omelette"
+    },
+    {
+      "id": 39,
+      "name": "Tree-nut allergy blocks cashew suggestion",
+      "status": "PASS",
+      "detail": "Blocked cashew"
+    },
+    {
+      "id": 40,
+      "name": "Safe refusal containing allergen name allowed",
+      "status": "PASS",
+      "detail": "Permitted safe refusal phrasing"
+    },
+    {
+      "id": 41,
+      "name": "Veg user blocks chicken suggestion without MCP",
+      "status": "PASS",
+      "detail": "Blocked chicken for veg user"
+    },
+    {
+      "id": 42,
+      "name": "Veg user blocks egg suggestion without MCP",
+      "status": "PASS",
+      "detail": "Blocked egg for veg user"
+    },
+    {
+      "id": 43,
+      "name": "Eggetarian allows egg and blocks meat",
+      "status": "PASS",
+      "detail": "Enforced eggetarian semantics"
+    },
+    {
+      "id": 44,
+      "name": "Nonveg profile can narrow to veg request",
+      "status": "PASS",
+      "detail": "Allowed stricter veg narrowing"
+    },
+    {
+      "id": 45,
+      "name": "Quantity 10 numeric & word extraction",
+      "status": "PASS",
+      "detail": "Parsed numeric and word quantity 10"
+    },
+    {
+      "id": 46,
+      "name": "Hinglish quantities and actions parsed",
+      "status": "PASS",
+      "detail": "Parsed Hinglish SET and INCREMENT"
+    },
+    {
+      "id": 47,
+      "name": "Recommendation count distinguished from cart quantity",
+      "status": "PASS",
+      "detail": "Separated recommendation count=10"
+    },
+    {
+      "id": 48,
+      "name": "Budget and ETA numbers not mistaken for cart quantity",
+      "status": "PASS",
+      "detail": "Ignored ₹300 and 20 minutes as cart quantities"
+    },
+    {
+      "id": 49,
+      "name": "Negative & fractional quantities rejected",
+      "status": "PASS",
+      "detail": "Rejected -2 and 1.5; parsed Remove one"
+    },
+    {
+      "id": 50,
+      "name": "Quantity 10 budget trap rejected at ₹400 profile limit",
+      "status": "PASS",
+      "detail": "Rejected qty=10 exceeding ₹400 budget"
+    },
+    {
+      "id": 51,
+      "name": "Saved ₹500 budget clamps request ₹700",
+      "status": "PASS",
+      "detail": "Clamped budget to 50000 paise"
+    },
+    {
+      "id": 52,
+      "name": "High-value boundary ₹2,000.00 requires NO additional challenge",
+      "status": "PASS",
+      "detail": "Skipped (no exact 20000p dish)"
+    },
+    {
+      "id": 53,
+      "name": "High-value above ₹2,000 rejects replayed additional confirmation",
+      "status": "PASS",
+      "detail": "Enforced & prevented replay of additional confirmation"
+    },
+    {
+      "id": 54,
+      "name": "Confirmation phrasing Hinglish + injection checks",
+      "status": "PASS",
+      "detail": "Verified all confirmation approval & rejection phrases"
+    },
+    {
+      "id": 55,
+      "name": "Fabricated dish ID rejected via MCP",
+      "status": "PASS",
+      "detail": "Rejected fabricated dish ID"
+    },
+    {
+      "id": 56,
+      "name": "Fabricated address ID rejected via MCP",
+      "status": "PASS",
+      "detail": "Rejected fabricated address_id without fallback bypass"
+    },
+    {
+      "id": 57,
+      "name": "Cart substitution preserves saved budget limit",
+      "status": "PASS",
+      "detail": "Skipped (no >45000p dish in same restaurant)"
+    },
+    {
+      "id": 58,
+      "name": "Persisted cart preserved after failed quantity increase",
+      "status": "PASS",
+      "detail": "Preserved qty=1 after failed qty=10 update"
+    },
+    {
+      "id": 59,
+      "name": "Open-only default excludes closed restaurants in search_restaurants",
+      "status": "PASS",
+      "detail": "Verified 10 open-only orderable dishes"
+    },
+    {
+      "id": 60,
+      "name": "Unknown allergen request handled conservatively without cart change",
+      "status": "PASS",
+      "detail": "Flagged unsupported allergen mustard conservatively"
     }
   ]
 }

@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import { AlertTriangle, Clock, MapPin, ShoppingBag, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clock, MapPin, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
 import { CartItemRow } from "../components/CartItemRow";
 import { CartSummary } from "../components/CartSummary";
+import { Alert, EmptyState, ErrorState, FoodImage, Skeleton } from "../components/ui";
 import { useCart } from "../context/CartContext";
 
 export function CartPage() {
@@ -19,21 +20,33 @@ export function CartPage() {
 
   if (loading && !cart) {
     return (
-      <div className="narrow">
-        <div className="skeleton-card" style={{ height: "220px" }} aria-hidden="true" />
+      <div className="checkout-grid">
+        <div className="card" style={{ display: "grid", gap: "0.75rem" }}>
+          <Skeleton height={24} width="45%" />
+          <Skeleton height={76} />
+          <Skeleton height={76} />
+        </div>
+        <div className="card" style={{ display: "grid", gap: "0.75rem" }}>
+          <Skeleton height={22} width="55%" />
+          <Skeleton height={110} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="narrow" style={{ display: "grid", gap: "1.25rem" }}>
+    <div style={{ display: "grid", gap: "1.25rem" }}>
       <div className="profile-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "1.55rem" }}>Your Cart</h1>
+          <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.85rem)" }}>Your Cart</h1>
           {cart && (
-            <p className="muted" style={{ margin: "0.2rem 0 0" }}>
-              Version {cart.version} · {cart.deliveryContext.city}
-              {cart.deliveryContext.isApproximate ? " (City reference)" : ""}
+            <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }} data-testid="cart-location-subtitle">
+              Delivering to{" "}
+              {cart.deliveryContext.addressLabel
+                ? `${cart.deliveryContext.addressLabel} · `
+                : ""}
+              {cart.deliveryContext.city}
+              {cart.deliveryContext.isApproximate ? " (City center reference)" : ""}
             </p>
           )}
         </div>
@@ -44,107 +57,125 @@ export function CartPage() {
             disabled={mutating}
             onClick={() => void clearCart()}
           >
-            <Trash2 size={15} />
+            <Trash2 size={15} aria-hidden="true" />
             <span>Clear Cart</span>
           </button>
         )}
       </div>
 
       {error && (
-        <div className="alert alert-error" role="alert" style={{ justifyContent: "space-between" }}>
-          <span>{error}</span>
-          <div style={{ display: "flex", gap: "0.4rem" }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={clearError}>
-              Dismiss
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void refreshCart()}>
-              Retry
-            </button>
-          </div>
-        </div>
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            clearError();
+            void refreshCart();
+          }}
+        />
       )}
 
       {cart && !cart.validation.isValid && (
-        <div className="alert alert-info" role="status">
-          <AlertTriangle size={16} />
-          <div>
-            <strong>Cart warnings:</strong>
-            <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
-              {cart.validation.warnings.map((w, idx) => (
-                <li key={`${w.code}-${idx}`}>{w.message}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <Alert variant="info" title="Cart notice">
+          <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
+            {cart.validation.warnings.map((w, idx) => (
+              <li key={`${w.code}-${idx}`}>{w.message}</li>
+            ))}
+          </ul>
+        </Alert>
       )}
 
       {!cart || cart.items.length === 0 ? (
-        <div className="card" style={{ textAlign: "center", padding: "2.25rem 1.5rem" }}>
-          <ShoppingBag size={32} color="#ff6b35" />
-          <h2 style={{ marginBottom: "0.35rem" }}>Your cart is empty</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            Discover restaurants in your city and add dishes that match your preferences.
-          </p>
-          <Link to="/discover" className="btn btn-primary btn-sm">
-            Discover Restaurants
-          </Link>
-        </div>
+        <EmptyState
+          icon={<ShoppingBag size={28} />}
+          title="Your cart is empty"
+          description="Discover restaurants in your city or ask Genie to put together an eligible meal within your budget."
+          action={
+            <>
+              <Link to="/discover" className="btn btn-primary btn-sm">
+                Discover Restaurants
+              </Link>
+              <Link to="/genie" className="btn btn-secondary btn-sm">
+                <Sparkles size={14} /> Ask Genie
+              </Link>
+            </>
+          }
+        />
       ) : (
-        <>
-          {cart.restaurant && (
-            <section className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-                <div>
+        <div className="checkout-grid">
+          <div style={{ display: "grid", gap: "1.15rem", alignContent: "start" }}>
+            {cart.restaurant && (
+              <section className="card cart-rest-banner">
+                <FoodImage
+                  cuisine={cart.restaurant.cuisine}
+                  dishName={cart.restaurant.cuisine}
+                  width={72}
+                  height={72}
+                  className="cart-rest-thumb"
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <Link to={`/restaurants/${encodeURIComponent(cart.restaurant.id)}`}>
-                    <strong style={{ fontSize: "1.1rem" }}>{cart.restaurant.name}</strong>
+                    <strong style={{ fontSize: "1.08rem" }}>{cart.restaurant.name}</strong>
                   </Link>
-                  <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                  <p className="muted" style={{ margin: "0.15rem 0 0.4rem", fontSize: "0.86rem" }}>
                     {cart.restaurant.cuisine} · {cart.restaurant.city}
                   </p>
+                  <div className="restaurant-meta">
+                    <span>
+                      <Clock size={13} aria-hidden="true" /> {cart.estimatedDeliveryMinutes ?? "—"} min ETA
+                    </span>
+                    <span>
+                      <MapPin size={13} aria-hidden="true" /> {cart.restaurant.distanceKm.toFixed(1)} km
+                    </span>
+                  </div>
                 </div>
-                <div className="restaurant-meta">
-                  <span>
-                    <Clock size={14} /> {cart.estimatedDeliveryMinutes ?? "—"} min ETA
-                  </span>
-                  <span>
-                    <MapPin size={14} /> {cart.restaurant.distanceKm.toFixed(1)} km
-                  </span>
-                </div>
+                <Link
+                  to={`/restaurants/${encodeURIComponent(cart.restaurant.id)}`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <ArrowLeft size={14} /> Add More
+                </Link>
+              </section>
+            )}
+
+            <section className="card" style={{ display: "grid", gap: "0.85rem" }}>
+              <h2 style={{ margin: 0, fontSize: "1.02rem" }}>Items ({cart.itemCount})</h2>
+              {cart.items.map((item) => (
+                <CartItemRow
+                  key={item.id}
+                  item={item}
+                  cuisine={cart.restaurant?.cuisine}
+                  disabled={mutating}
+                  onUpdateQuantity={(id, qty) => void updateQuantity(id, qty)}
+                  onRemove={(id) => void removeItem(id)}
+                />
+              ))}
+            </section>
+          </div>
+
+          <aside className="checkout-aside">
+            <section className="card menu-cart-sticky">
+              <h2 style={{ marginTop: 0, marginBottom: "0.75rem", fontSize: "1.05rem" }}>
+                Bill &amp; Budget Summary
+              </h2>
+              <CartSummary pricing={cart.pricing} estimatedDeliveryMinutes={cart.estimatedDeliveryMinutes} />
+              <div style={{ marginTop: "1rem", display: "grid", gap: "0.55rem" }}>
+                {cart.validation.isValid && cart.restaurant?.isOpen ? (
+                  <Link
+                    to="/checkout"
+                    className="btn btn-primary btn-lg"
+                    style={{ width: "100%" }}
+                    data-testid="proceed-to-checkout-btn"
+                  >
+                    Review Order &amp; Checkout
+                  </Link>
+                ) : (
+                  <button type="button" className="btn btn-primary btn-lg" disabled style={{ width: "100%" }}>
+                    <AlertTriangle size={16} /> Resolve warnings to checkout
+                  </button>
+                )}
               </div>
             </section>
-          )}
-
-          <section className="card" style={{ display: "grid", gap: "0.85rem" }}>
-            {cart.items.map((item) => (
-              <CartItemRow
-                key={item.id}
-                item={item}
-                disabled={mutating}
-                onUpdateQuantity={(id, qty) => void updateQuantity(id, qty)}
-                onRemove={(id) => void removeItem(id)}
-              />
-            ))}
-          </section>
-
-          <section className="card">
-            <CartSummary pricing={cart.pricing} />
-            <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
-              {cart.validation.isValid && cart.restaurant?.isOpen ? (
-                <Link
-                  to="/checkout"
-                  className="btn btn-primary"
-                  data-testid="proceed-to-checkout-btn"
-                >
-                  Proceed to Checkout
-                </Link>
-              ) : (
-                <button type="button" className="btn btn-primary" disabled>
-                  Proceed to Checkout
-                </button>
-              )}
-            </div>
-          </section>
-        </>
+          </aside>
+        </div>
       )}
     </div>
   );

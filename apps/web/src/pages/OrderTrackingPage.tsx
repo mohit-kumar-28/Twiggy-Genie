@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, Clock, Radio, XCircle } from "lucide-react";
 import { formatInrFromPaise, type OrderDetailView, type OrderStatusType } from "@twiggy-genie/shared";
 import { CancelOrderDialog } from "../components/CancelOrderDialog";
 import { DeliveryVisual } from "../components/DeliveryVisual";
+import { Badge, ErrorState, Skeleton } from "../components/ui";
 import { useOrderTracking } from "../hooks/useOrderTracking";
 import { ApiClientError, ordersApi, trackingApi } from "../lib/api";
 
@@ -16,12 +17,21 @@ const STAGES: Array<{ status: OrderStatusType; label: string }> = [
 ];
 
 const STATUS_HEADLINE: Record<OrderStatusType, string> = {
-  PLACED: "Your order has been placed.",
-  ACCEPTED: "The restaurant has accepted your order.",
-  PREPARING: "Your food is being prepared.",
-  OUT_FOR_DELIVERY: "Your order is on the way.",
-  DELIVERED: "Your order has been delivered.",
-  CANCELLED: "Your order has been cancelled."
+  PLACED: "Your order has been placed",
+  ACCEPTED: "Restaurant accepted your order",
+  PREPARING: "Your food is being prepared",
+  OUT_FOR_DELIVERY: "Your order is on the way",
+  DELIVERED: "Delivered successfully",
+  CANCELLED: "Your order has been cancelled"
+};
+
+const NEXT_STAGE_LABEL: Record<OrderStatusType, string | null> = {
+  PLACED: "Waiting for kitchen confirmation",
+  ACCEPTED: "Kitchen will start cooking next",
+  PREPARING: "Courier pickup next",
+  OUT_FOR_DELIVERY: "Arriving shortly",
+  DELIVERED: null,
+  CANCELLED: null
 };
 
 function formatSeconds(sec: number): string {
@@ -80,19 +90,18 @@ export function OrderTrackingPage() {
 
   if (loading && !tracking) {
     return (
-      <div className="narrow">
-        <div className="skeleton-card" style={{ height: "260px" }} aria-hidden="true" />
+      <div className="narrow card" style={{ display: "grid", gap: "0.75rem" }}>
+        <Skeleton height={28} width="50%" />
+        <Skeleton height={120} />
       </div>
     );
   }
 
   if (error || !tracking) {
     return (
-      <div className="narrow card">
-        <div className="alert alert-error" role="alert">
-          {error ?? "Order not found."}
-        </div>
-        <Link to="/orders" className="btn btn-secondary btn-sm" style={{ marginTop: "1rem" }}>
+      <div className="narrow" style={{ display: "grid", gap: "1rem" }}>
+        <ErrorState message={error ?? "Order not found."} onRetry={() => void refresh()} />
+        <Link to="/orders" className="btn btn-secondary btn-sm" style={{ width: "fit-content" }}>
           Back to Orders
         </Link>
       </div>
@@ -105,21 +114,23 @@ export function OrderTrackingPage() {
     <div className="narrow" style={{ display: "grid", gap: "1.25rem" }}>
       <div className="profile-header" style={{ marginBottom: 0 }}>
         <div>
-          <Link to="/orders" className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+          <Link to="/orders" className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontSize: "0.88rem" }}>
             <ArrowLeft size={14} /> Back to Orders
           </Link>
-          <h1 style={{ margin: "0.25rem 0 0", fontSize: "1.45rem" }}>
+          <h1 style={{ margin: "0.25rem 0 0", fontSize: "clamp(1.35rem, 2.5vw, 1.75rem)" }}>
             {tracking.restaurant.name}
           </h1>
-          <p className="muted" style={{ margin: 0 }}>
-            Order #{tracking.orderId}
+          <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
+            Order <code>#{tracking.orderId}</code>
           </p>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span className="badge-default" data-testid="tracking-status-badge">
-            {tracking.status}
-          </span>
+          <Badge
+            tone={tracking.status === "DELIVERED" ? "success" : tracking.status === "CANCELLED" ? "error" : "primary"}
+          >
+            <span data-testid="tracking-status-badge">{tracking.status}</span>
+          </Badge>
           <span className="tag-soft" data-testid="sse-connection-badge">
             <Radio size={12} style={{ verticalAlign: "middle" }} /> {connectionState}
           </span>
@@ -132,12 +143,17 @@ export function OrderTrackingPage() {
         </div>
       )}
 
-      <section className="card" style={{ display: "grid", gap: "0.85rem" }}>
+      <section className="card" style={{ display: "grid", gap: "0.95rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
           <div>
             <h2 style={{ margin: 0, fontSize: "1.2rem" }} data-testid="tracking-headline">
               {STATUS_HEADLINE[tracking.status]}
             </h2>
+            {NEXT_STAGE_LABEL[tracking.status] && (
+              <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.86rem" }}>
+                Next: {NEXT_STAGE_LABEL[tracking.status]}
+              </p>
+            )}
             {tracking.status === "CANCELLED" && tracking.orderCancellationReason && (
               <p className="muted" style={{ margin: "0.25rem 0 0" }}>
                 Reason: {tracking.orderCancellationReason}
@@ -146,12 +162,15 @@ export function OrderTrackingPage() {
           </div>
 
           {!tracking.isTerminal && (
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "1.35rem", fontWeight: 700, color: "#ff6b35" }} data-testid="tracking-countdown">
-                {formatSeconds(remainingSec)}
+            <div className="tracking-timer-box">
+              <div className="tracking-timer-row">
+                <span className="muted" style={{ fontSize: "0.76rem" }}>Simulated countdown</span>
+                <strong style={{ fontSize: "1.35rem", color: "var(--color-accent-text)" }} data-testid="tracking-countdown">
+                  {formatSeconds(remainingSec)}
+                </strong>
               </div>
-              <div className="muted" style={{ fontSize: "0.78rem" }}>
-                <Clock size={12} style={{ verticalAlign: "middle" }} /> Simulated ({tracking.simulationMode}) · Checkout ETA {tracking.estimatedDeliveryMinutes}m
+              <div className="muted" style={{ fontSize: "0.76rem" }}>
+                <Clock size={11} style={{ verticalAlign: "middle" }} /> Standard estimate: {tracking.estimatedDeliveryMinutes} min ({tracking.simulationMode} simulation)
               </div>
             </div>
           )}
@@ -175,9 +194,9 @@ export function OrderTrackingPage() {
                 key={stage.status}
                 className={`timeline-step ${isDone ? "done" : ""} ${isCurrent ? "current" : ""}`}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
                   {isDone ? (
-                    <CheckCircle2 size={16} color="#16a34a" />
+                    <CheckCircle2 size={16} style={{ color: "var(--color-success)" }} />
                   ) : (
                     <span className="timeline-dot" aria-hidden="true" />
                   )}
@@ -191,8 +210,8 @@ export function OrderTrackingPage() {
           })}
           {tracking.status === "CANCELLED" && (
             <li className="timeline-step current">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <XCircle size={16} color="#dc2626" />
+              <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                <XCircle size={16} style={{ color: "var(--color-error)" }} />
                 <strong>Order Cancelled</strong>
               </div>
               <span className="muted" style={{ fontSize: "0.82rem" }}>
@@ -234,12 +253,12 @@ export function OrderTrackingPage() {
           {orderDetail.items.map((item) => (
             <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.9rem" }}>
               <span>
-                {item.quantity}x {item.name}
+                {item.quantity} × {item.name}
               </span>
               <strong>{formatInrFromPaise(item.lineTotalPaise)}</strong>
             </div>
           ))}
-          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--border)", paddingTop: "0.55rem" }}>
             <strong>Total</strong>
             <strong>{formatInrFromPaise(orderDetail.pricing.totalAmountPaise)}</strong>
           </div>

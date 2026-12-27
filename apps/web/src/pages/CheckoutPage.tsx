@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Clock, Info, MapPin, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import {
   formatInrFromPaise,
   type OrderPreviewResponse
 } from "@twiggy-genie/shared";
 import { HighValueConfirmationDialog } from "../components/HighValueConfirmationDialog";
+import { Alert, EmptyState, Skeleton } from "../components/ui";
 import { useCart } from "../context/CartContext";
 import { api, ApiClientError, ordersApi, type AddressRecord } from "../lib/api";
 
@@ -119,185 +120,208 @@ export function CheckoutPage() {
   };
 
   return (
-    <div className="narrow" style={{ display: "grid", gap: "1.25rem" }}>
+    <div style={{ display: "grid", gap: "1.25rem" }}>
       <div className="profile-header" style={{ marginBottom: 0 }}>
         <div>
-          <Link to="/cart" className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+          <Link to="/cart" className="muted" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontSize: "0.88rem" }}>
             <ArrowLeft size={14} /> Back to Cart
           </Link>
-          <h1 style={{ margin: "0.25rem 0 0", fontSize: "1.55rem" }}>Checkout</h1>
+          <h1 style={{ margin: "0.25rem 0 0", fontSize: "clamp(1.4rem, 2.5vw, 1.85rem)" }}>
+            Review &amp; Confirm Order
+          </h1>
         </div>
-        <span className="tag-soft">Cart → Review Order → Confirmation</span>
+        <span className="tag-soft">1. Cart → 2. Preview → 3. Confirmation</span>
       </div>
 
       {error && (
-        <div className="alert alert-error" role="alert" style={{ justifyContent: "space-between" }}>
-          <span>{error}</span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => void loadPreview(selectedAddressId || undefined)}
-          >
-            <RefreshCw size={14} /> Refresh Preview
-          </button>
-        </div>
+        <Alert
+          variant="error"
+          action={
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void loadPreview(selectedAddressId || undefined)}
+            >
+              <RefreshCw size={14} /> Refresh
+            </button>
+          }
+        >
+          {error}
+        </Alert>
       )}
 
       {loading ? (
-        <div className="skeleton-card" style={{ height: "260px" }} aria-hidden="true" />
-      ) : !preview ? (
-        <div className="card" style={{ textAlign: "center" }}>
-          <h2 style={{ marginTop: 0 }}>Unable to preview checkout</h2>
-          <p className="muted">Return to your cart to review items or resolve any warnings.</p>
-          <Link to="/cart" className="btn btn-primary btn-sm">
-            Return to Cart
-          </Link>
+        <div className="checkout-grid">
+          <div className="card" style={{ display: "grid", gap: "0.75rem" }}>
+            <Skeleton height={24} width="45%" />
+            <Skeleton height={90} />
+          </div>
+          <div className="card" style={{ display: "grid", gap: "0.75rem" }}>
+            <Skeleton height={160} />
+          </div>
         </div>
+      ) : !preview ? (
+        <EmptyState
+          title="Unable to preview checkout"
+          description="Return to your cart to review items or resolve any dietary/budget notices."
+          action={
+            <Link to="/cart" className="btn btn-primary btn-sm">
+              Return to Cart
+            </Link>
+          }
+        />
       ) : (
-        <>
-          {isExpired && (
-            <div className="alert alert-error" role="alert" data-testid="preview-expired-banner">
-              <span>Your order preview has expired. Please refresh to review current prices.</span>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void loadPreview(selectedAddressId || undefined)}
-              >
-                Refresh Preview
-              </button>
-            </div>
-          )}
-
-          <section className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-              <div>
-                <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Delivery Address</h2>
-                <p className="muted" style={{ margin: "0.25rem 0 0" }}>
-                  <MapPin size={14} style={{ verticalAlign: "middle" }} />{" "}
-                  {preview.delivery.label}
-                  {preview.delivery.addressLine ? ` — ${preview.delivery.addressLine}` : ""} (
-                  {preview.delivery.city})
-                  {preview.delivery.isApproximate ? " · Approximate city reference" : ""}
-                </p>
-              </div>
-              <span className="tag-soft">
-                <Clock size={13} style={{ verticalAlign: "middle" }} />{" "}
-                {preview.delivery.estimatedDeliveryMinutes} min ETA
-              </span>
-            </div>
-
-            {addresses.length > 0 && (
-              <div className="field" style={{ marginTop: "0.85rem" }}>
-                <label htmlFor="checkout-address">Change Delivery Address</label>
-                <select
-                  id="checkout-address"
-                  className="select"
-                  value={selectedAddressId}
-                  onChange={(e) => setSelectedAddressId(e.target.value)}
+        <div className="checkout-grid">
+          <div style={{ display: "grid", gap: "1.1rem", alignContent: "start" }}>
+            {isExpired && (
+              <div className="alert alert-error" role="alert" data-testid="preview-expired-banner">
+                <span>Your order preview has expired. Refresh to inspect current prices.</span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void loadPreview(selectedAddressId || undefined)}
                 >
-                  <option value="">Default / City Reference</option>
-                  {addresses.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label} — {a.addressLine} ({a.city})
-                    </option>
-                  ))}
-                </select>
+                  Refresh Preview
+                </button>
               </div>
             )}
-          </section>
 
-          <section className="card" style={{ display: "grid", gap: "0.75rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{preview.restaurant.name}</h2>
-                <p className="muted" style={{ margin: "0.15rem 0 0" }}>
-                  {preview.restaurant.cuisine} · {preview.restaurant.city}
-                </p>
+            <section className="card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Delivery Address</h2>
+                  <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>
+                    <MapPin size={14} style={{ verticalAlign: "middle" }} />{" "}
+                    {preview.delivery.label}
+                    {preview.delivery.addressLine ? ` — ${preview.delivery.addressLine}` : ""} (
+                    {preview.delivery.city})
+                    {preview.delivery.isApproximate ? " · City reference" : ""}
+                  </p>
+                </div>
+                <span className="tag-soft">
+                  <Clock size={13} style={{ verticalAlign: "middle" }} />{" "}
+                  {preview.delivery.estimatedDeliveryMinutes} min ETA
+                </span>
               </div>
-              <Link to="/cart" className="btn btn-secondary btn-sm">
-                Edit Cart
-              </Link>
-            </div>
 
-            <div style={{ display: "grid", gap: "0.5rem" }}>
-              {preview.items.map((item) => (
-                <div
-                  key={item.dishId}
-                  style={{ display: "flex", justifyContent: "space-between", fontSize: "0.92rem" }}
-                >
-                  <span>
-                    {item.quantity}x <strong>{item.name}</strong> ({item.vegType})
+              {addresses.length > 0 && (
+                <div className="field" style={{ marginTop: "0.85rem" }}>
+                  <label htmlFor="checkout-address">Change Delivery Address</label>
+                  <select
+                    id="checkout-address"
+                    className="select"
+                    value={selectedAddressId}
+                    onChange={(e) => setSelectedAddressId(e.target.value)}
+                  >
+                    <option value="">Default / City Reference</option>
+                    {addresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label} — {a.addressLine} ({a.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </section>
+
+            <section className="card" style={{ display: "grid", gap: "0.85rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{preview.restaurant.name}</h2>
+                  <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.88rem" }}>
+                    {preview.restaurant.cuisine} · {preview.restaurant.city}
+                  </p>
+                </div>
+                <Link to="/cart" className="btn btn-secondary btn-sm">
+                  Edit Cart
+                </Link>
+              </div>
+
+              <div style={{ display: "grid", gap: "0.55rem", borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
+                {preview.items.map((item) => (
+                  <div
+                    key={item.dishId}
+                    style={{ display: "flex", justifyContent: "space-between", fontSize: "0.92rem" }}
+                  >
+                    <span>
+                      {item.quantity} × <strong>{item.name}</strong> ({item.vegType})
+                    </span>
+                    <strong>{formatInrFromPaise(item.lineTotalPaise)}</strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <div className="alert alert-info">
+              <Info size={16} aria-hidden="true" />
+              <span>
+                Simulated ordering environment: no payment card or real financial transaction is processed.
+              </span>
+            </div>
+          </div>
+
+          <aside className="checkout-aside">
+            <section className="card menu-cart-sticky" style={{ display: "grid", gap: "0.85rem" }}>
+              <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Price Summary</h2>
+              <dl className="summary-rows">
+                <div>
+                  <dt>Subtotal</dt>
+                  <dd>{formatInrFromPaise(preview.pricing.subtotalPaise)}</dd>
+                </div>
+                {preview.pricing.deliveryFeePaise > 0 && (
+                  <div>
+                    <dt>Delivery fee</dt>
+                    <dd>{formatInrFromPaise(preview.pricing.deliveryFeePaise)}</dd>
+                  </div>
+                )}
+                {preview.pricing.packagingFeePaise > 0 && (
+                  <div>
+                    <dt>Packaging fee</dt>
+                    <dd>{formatInrFromPaise(preview.pricing.packagingFeePaise)}</dd>
+                  </div>
+                )}
+                {preview.pricing.taxPaise > 0 && (
+                  <div>
+                    <dt>Taxes</dt>
+                    <dd>{formatInrFromPaise(preview.pricing.taxPaise)}</dd>
+                  </div>
+                )}
+                <div className="summary-total">
+                  <dt>Total to pay</dt>
+                  <dd data-testid="checkout-total">
+                    {formatInrFromPaise(preview.pricing.totalAmountPaise)}
+                  </dd>
+                </div>
+              </dl>
+
+              {preview.budget.effectiveBudgetPaise !== null && (
+                <p className="muted" style={{ margin: 0, fontSize: "0.82rem" }}>
+                  Saved budget: {formatInrFromPaise(preview.budget.effectiveBudgetPaise)} ·
+                  Remaining:{" "}
+                  {preview.budget.remainingBudgetPaise !== null
+                    ? formatInrFromPaise(preview.budget.remainingBudgetPaise)
+                    : "—"}
+                </p>
+              )}
+
+              <div className="checkout-security-strip">
+                <span className="muted" data-testid="preview-countdown">
+                  <ShieldCheck size={14} style={{ verticalAlign: "middle" }} />{" "}
+                  {isExpired
+                    ? "Preview expired"
+                    : `Preview valid for ${formatCountdown(msRemaining)}`}
+                </span>
+                {preview.requiresAdditionalConfirmation && (
+                  <span className="ui-badge ui-badge-warning">
+                    <ShieldAlert size={12} /> Extra approval &gt; ₹2,000
                   </span>
-                  <strong>{formatInrFromPaise(item.lineTotalPaise)}</strong>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="card">
-            <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>Price &amp; Budget Summary</h2>
-            <dl className="summary-rows">
-              <div>
-                <dt>Subtotal</dt>
-                <dd>{formatInrFromPaise(preview.pricing.subtotalPaise)}</dd>
+                )}
               </div>
-              {preview.pricing.deliveryFeePaise > 0 && (
-                <div>
-                  <dt>Delivery Fee</dt>
-                  <dd>{formatInrFromPaise(preview.pricing.deliveryFeePaise)}</dd>
-                </div>
-              )}
-              {preview.pricing.packagingFeePaise > 0 && (
-                <div>
-                  <dt>Packaging Fee</dt>
-                  <dd>{formatInrFromPaise(preview.pricing.packagingFeePaise)}</dd>
-                </div>
-              )}
-              {preview.pricing.taxPaise > 0 && (
-                <div>
-                  <dt>Taxes</dt>
-                  <dd>{formatInrFromPaise(preview.pricing.taxPaise)}</dd>
-                </div>
-              )}
-              <div className="summary-total">
-                <dt>Payable Total</dt>
-                <dd data-testid="checkout-total">
-                  {formatInrFromPaise(preview.pricing.totalAmountPaise)}
-                </dd>
-              </div>
-            </dl>
 
-            {preview.budget.effectiveBudgetPaise !== null && (
-              <p className="muted" style={{ margin: "0.65rem 0 0" }}>
-                Effective Budget: {formatInrFromPaise(preview.budget.effectiveBudgetPaise)} ·
-                Remaining:{" "}
-                {preview.budget.remainingBudgetPaise !== null
-                  ? formatInrFromPaise(preview.budget.remainingBudgetPaise)
-                  : "—"}
-              </p>
-            )}
-          </section>
-
-          <section className="card" style={{ display: "grid", gap: "0.85rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <span className="muted" data-testid="preview-countdown">
-                <ShieldCheck size={14} style={{ verticalAlign: "middle" }} />{" "}
-                {isExpired
-                  ? "Order preview expired"
-                  : `Order preview expires in ${formatCountdown(msRemaining)}`}
-              </span>
-              {preview.requiresAdditionalConfirmation && (
-                <span className="tag-soft">High-value check applies (&gt; ₹2,000)</span>
-              )}
-            </div>
-
-            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-              <Link to="/cart" className="btn btn-secondary">
-                Back to Cart
-              </Link>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-lg"
+                style={{ width: "100%" }}
                 disabled={isExpired || placing}
                 onClick={() => void handlePlaceOrder()}
                 data-testid="place-order-btn"
@@ -306,9 +330,9 @@ export function CheckoutPage() {
                   ? "Confirming..."
                   : `Confirm & Place Order — ${formatInrFromPaise(preview.pricing.totalAmountPaise)}`}
               </button>
-            </div>
-          </section>
-        </>
+            </section>
+          </aside>
+        </div>
       )}
 
       <HighValueConfirmationDialog

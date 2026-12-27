@@ -16,7 +16,7 @@ test.describe("Phase 12 Bonus Features Browser E2E", () => {
 
     // 1. /preferences
     await page.goto("/preferences", { waitUntil: "networkidle" });
-    await expect(page.locator("h1")).toContainText("Food Preferences");
+    await expect(page.locator("h1")).toContainText(/Preferences/i);
     if (testInfo.project.name === "desktop") {
       await page.screenshot({
         path: "C:/Users/BIT/.gemini/antigravity/brain/a49d37f8-2f4d-4721-9db4-060724185505/scratch/phase12-preference-settings.png"

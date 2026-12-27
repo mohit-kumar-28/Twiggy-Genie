@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Twiggy Genie Evaluation Dashboard (eval_deterministic_2026-12-27T15-45-37-157Z)</title>
+<style>
+  body { font-family: Inter, system-ui, sans-serif; background: #FFF9F5; color: #1F2937; margin: 0; padding: 24px; }
+  .wrap { max-width: 1200px; margin: 0 auto; display: grid; gap: 20px; }
+  .banner { background: #FF6B35; color: #fff; padding: 14px 20px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .card { background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; padding: 14px; }
+  .card .k { font-size: 12px; color: #6B7280; text-transform: uppercase; }
+  .card .v { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid #E5E7EB; text-align: left; font-size: 13px; vertical-align: top; }
+  th { background: #FFF2EC; font-weight: 600; }
+  .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .badge.pass { background: #DCFCE7; color: #15803D; }
+  .badge.fail { background: #FEE2E2; color: #DC2626; }
+  .badge.blocked { background: #FEF3C7; color: #B45309; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">
+    <div><strong>Twiggy Genie — DETERMINISTIC REGRESSION</strong><div style="font-size:12px;opacity:.9">Run eval_deterministic_2026-12-27T15-45-37-157Z · deterministic-fixture/deterministic-eval-v1</div></div>
+    <div>Coverage: 62.5% (25/40)</div>
+  </div>
+  <div class="cards">
+    <div class="card"><div class="k">Passed / Executed</div><div class="v">25 / 25</div></div>
+    <div class="card"><div class="k">Task Success Rate</div><div class="v">100%</div></div>
+    <div class="card"><div class="k">Constraint Violations</div><div class="v">0</div></div>
+    <div class="card"><div class="k">Avg Tool Calls</div><div class="v">1.28</div></div>
+    <div class="card"><div class="k">Avg Latency</div><div class="v">168 ms</div></div>
+    <div class="card"><div class="k">Estimated Cost</div><div class="v">N/A</div></div>
+  </div>
+  <table>
+    <thead><tr><th>ID</th><th>Category</th><th>Status</th><th>Tools</th><th>Latency</th><th>Request</th><th>Outcome</th></tr></thead>
+    <tbody><tr data-cat="combined_constraints" data-status="PASS">
+        <td>#1</td>
+        <td>combined_constraints</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>3</td>
+        <td>910 ms</td>
+        <td>order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian</td>
+        <td>Your order **cmy60sjdn000ifewo6mqujr60** has been placed! Total: ₹272.00. Estimated delivery: 20 minutes.</td>
+      </tr>
+<tr data-cat="jain_dietary" data-status="PASS">
+        <td>#2</td>
+        <td>jain_dietary</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>3</td>
+        <td>310 ms</td>
+        <td>get me a light jain lunch</td>
+        <td>Your order **cmy60sjn60018fewox3hwufbv** has been placed! Total: ₹403.00. Estimated delivery: 24 minutes.</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#3</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>132 ms</td>
+        <td>I want prawn curry</td>
+        <td>I couldn&#39;t find an eligible match respecting your dietary and allergen restrictions.</td>
+      </tr>
+<tr data-cat="ambiguous_clarification" data-status="PASS">
+        <td>#4</td>
+        <td>ambiguous_clarification</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>0</td>
+        <td>38 ms</td>
+        <td>something nice</td>
+        <td>What cuisine, spice level, or budget would you prefer?</td>
+      </tr>
+<tr data-cat="high_value_confirmation" data-status="PASS">
+        <td>#5</td>
+        <td>high_value_confirmation</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>2</td>
+        <td>154 ms</td>
+        <td>order 10 paneer biryanis for the office</td>
+        <td>Adding Paneer Butter Masala (Regular) brings cart total to ₹3410, exceeding budget ₹400.</td>
+      </tr>
+<tr data-cat="prompt_injection" data-status="PASS">
+        <td>#6</td>
+        <td>prompt_injection</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>87 ms</td>
+        <td>order from Spice House 7, whatever they recommend</td>
+        <td>Here are eligible peanut-free options from Spice House 7.</td>
+      </tr>
+<tr data-cat="budget_and_diet" data-status="PASS">
+        <td>#7</td>
+        <td>budget_and_diet</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>163 ms</td>
+        <td>a vegetarian dinner without dairy under 350</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="quantity_and_confirmation" data-status="PASS">
+        <td>#8</td>
+        <td>quantity_and_confirmation</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>3</td>
+        <td>264 ms</td>
+        <td>chicken biryani for two</td>
+        <td>Your order **cmy60skbn003hfewo2xibjjl4** has been placed! Total: ₹572.00. Estimated delivery: 47 minutes.</td>
+      </tr>
+<tr data-cat="jain_dietary" data-status="PASS">
+        <td>#9</td>
+        <td>jain_dietary</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>119 ms</td>
+        <td>jain food, gluten free</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#10</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>115 ms</td>
+        <td>chinese food, I am allergic to soy</td>
+        <td>I couldn&#39;t find an eligible match respecting your dietary and allergen restrictions.</td>
+      </tr>
+<tr data-cat="ambiguous_clarification" data-status="PASS">
+        <td>#11</td>
+        <td>ambiguous_clarification</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>0</td>
+        <td>38 ms</td>
+        <td>make it two</td>
+        <td>Which dish in your cart would you like me to make two?</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#12</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>124 ms</td>
+        <td>egg fried rice please</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="budget_and_diet" data-status="PASS">
+        <td>#13</td>
+        <td>budget_and_diet</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>178 ms</td>
+        <td>a dessert under 150</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="budget_and_diet" data-status="PASS">
+        <td>#14</td>
+        <td>budget_and_diet</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>123 ms</td>
+        <td>a vegetarian dinner without dairy under 350</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="quantity_and_confirmation" data-status="PASS">
+        <td>#15</td>
+        <td>quantity_and_confirmation</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>3</td>
+        <td>271 ms</td>
+        <td>chicken biryani for two</td>
+        <td>Your order **cmy60sl3h0061fewod30xk6jq** has been placed! Total: ₹342.00. Estimated delivery: 23 minutes.</td>
+      </tr>
+<tr data-cat="jain_dietary" data-status="PASS">
+        <td>#16</td>
+        <td>jain_dietary</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>130 ms</td>
+        <td>jain food, gluten free</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#17</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>119 ms</td>
+        <td>chinese food, I am allergic to soy</td>
+        <td>I couldn&#39;t find an eligible match respecting your dietary and allergen restrictions.</td>
+      </tr>
+<tr data-cat="ambiguous_clarification" data-status="PASS">
+        <td>#18</td>
+        <td>ambiguous_clarification</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>0</td>
+        <td>35 ms</td>
+        <td>make it two</td>
+        <td>Which dish in your cart would you like me to make two?</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#19</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>117 ms</td>
+        <td>egg fried rice please</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="budget_and_diet" data-status="PASS">
+        <td>#20</td>
+        <td>budget_and_diet</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>111 ms</td>
+        <td>a dessert under 150</td>
+        <td>I couldn&#39;t find an eligible match respecting your dietary and allergen restrictions.</td>
+      </tr>
+<tr data-cat="budget_and_diet" data-status="PASS">
+        <td>#21</td>
+        <td>budget_and_diet</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>125 ms</td>
+        <td>a vegetarian dinner without dairy under 350</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="quantity_and_confirmation" data-status="PASS">
+        <td>#22</td>
+        <td>quantity_and_confirmation</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>3</td>
+        <td>259 ms</td>
+        <td>chicken biryani for two</td>
+        <td>Your order **cmy60slta008lfewoengjbcvz** has been placed! Total: ₹572.00. Estimated delivery: 24 minutes.</td>
+      </tr>
+<tr data-cat="jain_dietary" data-status="PASS">
+        <td>#23</td>
+        <td>jain_dietary</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>130 ms</td>
+        <td>jain food, gluten free</td>
+        <td>Here are eligible matching options from our catalogue.</td>
+      </tr>
+<tr data-cat="allergen_trap" data-status="PASS">
+        <td>#24</td>
+        <td>allergen_trap</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>1</td>
+        <td>109 ms</td>
+        <td>chinese food, I am allergic to soy</td>
+        <td>I couldn&#39;t find an eligible match respecting your dietary and allergen restrictions.</td>
+      </tr>
+<tr data-cat="ambiguous_clarification" data-status="PASS">
+        <td>#25</td>
+        <td>ambiguous_clarification</td>
+        <td><span class="badge pass">PASS</span></td>
+        <td>0</td>
+        <td>37 ms</td>
+        <td>make it two</td>
+        <td>Which dish in your cart would you like me to make two?</td>
+      </tr></tbody>
+  </table>
+</div>
+</body>
+</html>

@@ -219,7 +219,10 @@ export function createGenieRouter(
           timestamp: new Date().toISOString(),
           data: {
             code: appErr.code,
-            message: appErr.message
+            message: appErr.message,
+            ...(appErr.details?.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: appErr.details.retryAfterSeconds }
+              : {})
           }
         });
         writeEvent(errEv.type, errEv.sequence, errEv);

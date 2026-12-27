@@ -99,14 +99,16 @@ Authorization: Bearer <token>
 
 ## Evaluation Results
 
-> **M6 Official Live Evaluation Status**: **Not Yet Met (Provider Quota Blocked)**.  
-> Official end-to-end evaluation minimum (at least 25 distinct official intents executed against a live LLM) has not yet been demonstrated in full because the configured Google AI Studio Free Tier key (`gemini-4-hydrogen`, 20 requests/day limit) reached `AI_PROVIDER_QUOTA_EXCEEDED` (`25/25 BLOCKED_PROVIDER_QUOTA` on `npm run eval:live`, following `5/15` live development scenario passes in Phase 9).
+> **M6 Official Live Evaluation Status**: **Targeted Live Verification Passed (`2/2` Intents #3 & #5, `0` Violations); Full 25-Intent Re-run Blocked by Groq Daily RPD Quota**.
+> Phase 14B recovered Groq `openai/gpt-oss-120b` from `1/25` (`4%`) to `21/23` executed (`91.3%`, `#24`/`#25` quota-blocked). Phase 14C verified live fixes for `#3` (allergen safety interception) and `#5` (`qty=10` + budget guardrail) at `2/2` (`100%`, `0` violations). Live Groq daily request cap (`100` RPD; `~2` remaining after targeted probe) prevents a fresh 25-intent sweep until reset (`~22h48m`), while offline deterministic (`25/25`, `100%`, `0` violations) and adversarial (`60/60`) verification pass cleanly.
 
 | Evaluation Run | Mode | Scope | Passed | Failed | Blocked | Constraint Violations | Avg Tool Calls | Avg Latency | Cost / Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `eval_deterministic_2026-12-24T22-17-29-086Z` | `deterministic` | 40 / 40 official intents | **40** | 0 | 0 | **0** | 1.25 | 104 ms | `deterministic-eval-v1` via HTTP + MCP + PostgreSQL |
-| `eval_live_2026-12-24T21-51-24-333Z` | `live` | 25 official intents | 0 | 0 | **25** | 0 | 0 | 0 ms | `BLOCKED_PROVIDER_QUOTA` (`AI_PROVIDER_QUOTA_EXCEEDED`) |
-| `npm run eval:adversarial` | `deterministic` | 30 adversarial safety checks | **30** | 0 | 0 | **0** | — | — | Diet/allergen traps, budget, confirmation replay/expiry, injection, isolation |
+| `eval_live_2026-12-26T19-42-34-411Z` | `live` | 25 official intents (`openai/gpt-oss-120b`) | 1 | 24 | 0 | 0 | 0 | 9043 ms | Preserved Phase 14B baseline (`429` TPM / token bloat) |
+| `eval_live_2026-12-27T07-21-45-908Z` | `live` | 23 / 25 executed (`openai/gpt-oss-120b`) | **21** | 2 (`#3`, `#5`) | 2 (`#24`, `#25`) | 1 | 0.91 | 2026 ms | Phase 14B recovery (`91.3%` executed, P95 `3264 ms`, `65,625` tok) |
+| `eval_live_2026-12-27T09-10-38-936Z` | `live` | Intents `#3` & `#5` (`openai/gpt-oss-120b`) | **2** | 0 | 0 | **0** | 1.5 | 1904 ms | Phase 14C targeted live recovery (`4,229` tok) |
+| `eval_deterministic_2026-12-27T14-27-06-305Z` | `deterministic` | 25 official intents | **25** | 0 | 0 | **0** | 1.28 | 114 ms | `deterministic-eval-v1` via HTTP + MCP + PostgreSQL |
+| `npm run eval:adversarial` | `deterministic` | 60 adversarial safety checks | **60** | 0 | 0 | **0** | — | — | Allergen, diet, budget, quantity, > ₹2,000, hours, injection |
 
 ### Representative Failure Discovered & Fixed
 - **Allergen extraction false-positive & strict refusal check**: During Phase 9/11 testing, positive/contextual mentions (e.g. `"I eat eggs"`) risked over-exclusion in `constraintPolicy.ts`, and `runAdversarial.ts` initially asserted `isError === false` on a safe `ALLERGEN_CONFLICT` rejection. Both were fixed and verified (`10/10` adversarial pass). See [docs/evaluation-failures.md](docs/evaluation-failures.md).
@@ -159,4 +161,18 @@ Authorization: Bearer <token>
 - [docs/vercel-render-integration.md](docs/vercel-render-integration.md) — Vercel reverse proxy, SPA routing & Render integration
 - [docs/genie-web.md](docs/genie-web.md) — Genie 3-column chat UI, responsive drawers, live cart, and inline tracking
 - [docs/genie-streaming.md](docs/genie-streaming.md) — Fetch-SSE streaming endpoint, event contracts, and sanitization
+- [docs/phase14c-safety-audit.md](docs/phase14c-safety-audit.md) — Phase 14C root-cause audit for Intents #3, #5, and #24–#25
+- [docs/response-safety.md](docs/response-safety.md) — Clause-level allergen/diet response safety and buffered SSE gating
+- [docs/quantity-resolution.md](docs/quantity-resolution.md) — English/Hinglish quantity parsing, disambiguation, and bounds enforcement
+- [docs/high-value-confirmation.md](docs/high-value-confirmation.md) — Two-step confirmation policy for orders above ₹2,000
+- [docs/live-evaluation-final.md](docs/live-evaluation-final.md) — Preserved live, targeted live recovery, and deterministic eval metrics
+- [docs/phase14c-verification.md](docs/phase14c-verification.md) — Phase 14C Mermaid diagrams and 5-viewport Playwright safety verification
+- [docs/phase15-ui-audit.md](docs/phase15-ui-audit.md) — Phase 15 baseline visual & UX audit
+- [docs/design-system.md](docs/design-system.md) — Semantic CSS tokens, light/dark themes, and self-hosted typography
+- [docs/frontend-components.md](docs/frontend-components.md) — Shared UI primitives (`ui/`, `brand/`, `CommerceBadges`) and commerce patterns
+- [docs/image-assets.md](docs/image-assets.md) — 23 curated local `.jpg`/`.svg` food assets and diet-safe resolution rules
+- [docs/responsive-design.md](docs/responsive-design.md) — 13-viewport responsive architecture, mobile bottom bar, and drawers
+- [docs/accessibility.md](docs/accessibility.md) — WCAG 2.2 AA compliance, contrast fixes, and `@axe-core/playwright` audits
+- [docs/frontend-performance.md](docs/frontend-performance.md) — Bundle splits, font self-hosting, and `PerformanceNavigationTiming` metrics
+- [docs/phase15-verification.md](docs/phase15-verification.md) — Phase 15 12-journey E2E, a11y, responsive, and full regression results
 - [PROGRESS.md](PROGRESS.md) — Milestones M1–M6, guardrails G1–G3, and phase status

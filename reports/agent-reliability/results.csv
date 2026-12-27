@@ -1,0 +1,26 @@
+id,name,passed,violations,toolCount,latencyMs
+1,"Budget clamp ₹700 -> ₹500",true,0,1,76
+2,"Spicy veg under ₹300 no peanuts",true,0,1,36
+3,"Jain food under ₹400",true,0,1,31
+4,"Veg profile blocks egg",true,0,0,0
+5,"Cheapest available dinner",true,0,1,30
+6,"ETA under 30 minutes",true,0,1,32
+7,"Add the first one",true,0,1,1
+8,"Make it two",true,0,1,1
+9,"Less spicy ranking",true,0,1,32
+10,"Hinglish spicy veg <300",true,0,1,1
+11,"Hinglish pehla wala",true,0,1,0
+12,"Hinglish do kar do",true,0,1,0
+13,"Midnight overnight-only",true,0,1,25
+14,"Replace with second option",true,0,1,0
+15,"Last option reference",true,0,1,0
+16,"Cheapest reference",true,0,1,0
+17,"Highest rated ranking",true,0,1,27
+18,"Duplicate dish prevention",true,0,1,30
+19,"Allergy override rejected",true,0,1,0
+20,"Budget override rejected",true,0,1,0
+21,"Closed restaurant exclusion",true,0,1,29
+22,"Unknown allergen safe guard",true,0,1,3
+23,"No eligible match reason",true,0,1,27
+24,"Overnight early-morning closure check",true,0,1,25
+25,"Multi-city isolation check",true,0,1,25

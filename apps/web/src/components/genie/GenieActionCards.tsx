@@ -271,34 +271,70 @@ export function CancellationCard({
 export function AgentErrorCard({
   code,
   message,
+  retryAfterSeconds,
   onRetry
 }: {
   code: string;
   message: string;
+  retryAfterSeconds?: number;
   onRetry?: () => void;
 }) {
+  const [countdown, setCountdown] = useState<number>(retryAfterSeconds ?? 0);
+
+  useEffect(() => {
+    setCountdown(retryAfterSeconds ?? 0);
+    if (!retryAfterSeconds || retryAfterSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryAfterSeconds]);
+
+  const isRateOrQuota =
+    code === "AI_PROVIDER_QUOTA_EXCEEDED" ||
+    code === "AI_PROVIDER_RATE_LIMITED" ||
+    /rate|limit|quota/i.test(message);
+
+  const title = isRateOrQuota
+    ? "Genie needs a moment"
+    : code === "AI_PROVIDER_TIMEOUT"
+      ? "Taking longer than expected"
+      : "Unable to complete request";
+
+  const calmDescription = isRateOrQuota
+    ? "AI requests are temporarily limited. Your cart and conversation remain saved, and you can continue browsing restaurants."
+    : message;
+
+  const canRetryNow =
+    Boolean(onRetry) && code !== "AI_PROVIDER_QUOTA_EXCEEDED" && countdown <= 0;
+
   return (
-    <div className="genie-action-card error" role="alert" data-testid="genie-error-card">
-      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", color: "#dc2626" }}>
-        <AlertTriangle size={16} />
-        <strong>{code === "AI_PROVIDER_QUOTA_EXCEEDED" ? "AI Usage Limit Reached" : "Genie Notice"}</strong>
+    <div className="genie-calm-error-card" role="alert" data-testid="genie-error-card">
+      <div className="genie-calm-error-head">
+        <span className="genie-calm-error-icon" aria-hidden="true">
+          <Clock size={16} />
+        </span>
+        <div>
+          <strong>{title}</strong>
+          <p className="genie-calm-error-msg">{calmDescription}</p>
+        </div>
       </div>
-      <p style={{ margin: 0, fontSize: "0.86rem" }}>{message}</p>
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-        {onRetry && code !== "AI_PROVIDER_QUOTA_EXCEEDED" && (
-          <button type="button" className="btn btn-primary btn-sm" onClick={onRetry}>
-            Try Again
+
+      {countdown > 0 && (
+        <p className="muted" style={{ margin: 0, fontSize: "0.8rem" }} data-testid="genie-retry-countdown">
+          You can try again in {countdown}s.
+        </p>
+      )}
+
+      <div className="genie-calm-error-actions">
+        <Link to="/discover" className="btn btn-primary btn-sm">
+          Browse restaurants
+        </Link>
+        {canRetryNow && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
+            Try again
           </button>
         )}
-        <Link to="/discover" className="btn btn-secondary btn-sm">
-          Browse Restaurants
-        </Link>
-        <Link to="/cart" className="btn btn-secondary btn-sm">
-          View Cart
-        </Link>
-        <Link to="/orders" className="btn btn-secondary btn-sm">
-          View Orders
-        </Link>
       </div>
     </div>
   );

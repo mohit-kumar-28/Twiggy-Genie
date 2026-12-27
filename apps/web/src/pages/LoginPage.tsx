@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { ApiClientError } from "../lib/api";
+import { TwiggyBrand } from "../components/brand/TwiggyLogo";
+import { Alert, Button, Input, PasswordInput } from "../components/ui";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -10,18 +12,24 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
 
     try {
       await login({ email: email.trim(), password });
-      navigate("/discover");
+      let hasDraft = false;
+      try {
+        hasDraft = Boolean(sessionStorage.getItem("twiggy_draft_prompt"));
+      } catch {
+        hasDraft = false;
+      }
+      navigate(hasDraft ? "/genie" : "/discover");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Invalid email or password.");
     } finally {
@@ -30,65 +38,91 @@ export function LoginPage() {
   };
 
   return (
-    <div className="narrow">
-      <div className="card">
+    <div className="auth-split">
+      <aside className="auth-showcase" aria-hidden="true">
+        <div className="auth-showcase-img-wrap">
+          <img
+            src="/images/food/south-indian-dosa.jpg"
+            alt=""
+            width={640}
+            height={420}
+            loading="eager"
+          />
+        </div>
+        <div className="auth-showcase-content">
+          <span className="auth-pill">
+            <Sparkles size={14} /> Six-City Food Assistant
+          </span>
+          <h2>Your preferences stay with you on every order.</h2>
+          <p>
+            Signed-in profiles automatically enforce vegetarian, Jain, or eggetarian guardrails,
+            allergen filters, and budget limits across discovery, cart, and Genie chat.
+          </p>
+          <div className="auth-showcase-foot">
+            <ShieldCheck size={16} />
+            <span>Protected by single-use order confirmation &amp; Argon2id authentication</span>
+          </div>
+        </div>
+      </aside>
+
+      <section className="card auth-form-card">
+        <div style={{ marginBottom: "1.25rem" }}>
+          <TwiggyBrand variant="full" size="sm" />
+        </div>
         <h1 style={{ marginTop: 0, marginBottom: "0.35rem" }}>Welcome back</h1>
-        <p className="muted" style={{ marginTop: 0, marginBottom: "1.25rem" }}>
-          Sign in to manage your food profile, addresses, and MCP tokens.
+        <p className="muted" style={{ marginTop: 0, marginBottom: "1.35rem" }}>
+          Sign in to discover restaurants, manage your cart, or chat with Genie.
         </p>
 
         {error && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: "1rem" }}>
-            {error}
+          <div style={{ marginBottom: "1rem" }}>
+            <Alert variant="error">{error}</Alert>
           </div>
         )}
 
         <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label htmlFor="login-email">Email Address</label>
-            <input
-              id="login-email"
-              className="input"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="rahul@example.com"
-            />
-          </div>
+          <Input
+            id="login-email"
+            label="Email Address"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="rahul@example.com"
+          />
 
-          <div className="field">
-            <label htmlFor="login-password">Password</label>
-            <div className="password-wrap">
-              <input
-                id="login-password"
-                className="input"
-                type={showPassword ? "text" : "password"}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
+          <PasswordInput
+            id="login-password"
+            label="Password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your password"
+          />
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={submitting}
+            rightIcon={<ArrowRight size={16} />}
+          >
             {submitting ? "Signing in..." : "Login"}
-          </button>
+          </Button>
         </form>
 
-        <p className="muted" style={{ marginTop: "1.25rem", marginBottom: 0 }}>
-          New to Twiggy Genie? <Link to="/register">Create an account</Link>
-        </p>
-      </div>
+        <div className="auth-form-footer">
+          <p className="muted" style={{ margin: 0 }}>
+            New to Twiggy Genie? <Link to="/register">Create an account</Link>
+          </p>
+          <span className="muted auth-security-note">
+            <Lock size={13} aria-hidden="true" /> Cookie-backed secure session
+          </span>
+        </div>
+      </section>
     </div>
   );
 }

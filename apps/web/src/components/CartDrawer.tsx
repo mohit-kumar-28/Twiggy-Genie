@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ShoppingBag, X } from "lucide-react";
 import { useCart } from "../context/CartContext";
@@ -17,10 +18,27 @@ export function CartDrawer() {
     clearCart
   } = useCart();
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") closeDrawer();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen, closeDrawer]);
+
   if (!drawerOpen) return null;
 
   return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Cart drawer">
+    <div
+      className="drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Cart drawer"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeDrawer();
+      }}
+    >
       <div className="drawer-panel">
         <div className="drawer-header">
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Mic, MicOff, Send, Square, Volume2, VolumeX } from "lucide-react";
 import type { VoiceListeningState } from "../../voice/voice.types";
 
@@ -45,7 +45,15 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(140, Math.max(40, el.scrollHeight))}px`;
+  }, [value]);
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (!streaming && value.trim().length > 0) {
@@ -72,7 +80,7 @@ export function ChatComposer({
       )}
 
       <form
-        className="genie-composer"
+        className="genie-composer-v2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!streaming && value.trim().length > 0) onSend();
@@ -81,15 +89,7 @@ export function ChatComposer({
         {(voiceState === "listening" || voiceState === "requesting_permission" || voiceError) && (
           <div
             role="status"
-            style={{
-              width: "100%",
-              fontSize: "0.8rem",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.5rem",
-              color: voiceError ? "#b91c1c" : "var(--text-secondary)"
-            }}
+            className={`genie-voice-status ${voiceError ? "error" : ""}`}
           >
             <span>
               {voiceError
@@ -105,77 +105,92 @@ export function ChatComposer({
             )}
           </div>
         )}
+
         <label htmlFor="genie-chat-input" className="sr-only">
-          Message Genie
+          Ask Genie
         </label>
         <textarea
           ref={textareaRef}
           id="genie-chat-input"
-          className="genie-textarea"
+          className="genie-textarea-v2"
           rows={1}
           maxLength={2000}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask Genie to find food, edit your cart or track an order..."
+          placeholder="Ask Genie for food, spice levels, delivery time, or cart changes..."
           aria-label="Ask Genie"
         />
 
-        {onToggleVoiceReplies && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={isSpeaking && onStopSpeaking ? onStopSpeaking : onToggleVoiceReplies}
-            aria-label={
-              isSpeaking
-                ? "Stop speaking"
-                : voiceRepliesEnabled
-                  ? "Disable voice replies"
-                  : "Enable voice replies"
-            }
-            title={isSpeaking ? "Stop Voice" : voiceRepliesEnabled ? "Voice Replies On" : "Voice Replies Off"}
-            data-testid="genie-voice-reply-toggle"
-          >
-            {voiceRepliesEnabled || isSpeaking ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          </button>
-        )}
+        <div className="genie-composer-bar">
+          <span className="muted genie-composer-hint">
+            Enter to send · Shift+Enter for newline
+          </span>
 
-        {onStartVoice && voiceState !== "unsupported" && (
-          <button
-            type="button"
-            className={`btn btn-sm ${voiceState === "listening" ? "btn-primary" : "btn-secondary"}`}
-            onClick={voiceState === "listening" ? onStopVoice : onStartVoice}
-            disabled={streaming}
-            aria-label={voiceState === "listening" ? "Stop listening" : "Start voice input"}
-            data-testid="genie-mic-btn"
-          >
-            {voiceState === "listening" ? <MicOff size={14} /> : <Mic size={14} />}
-          </button>
-        )}
+          <div className="genie-composer-actions">
+            {onToggleVoiceReplies && (
+              <button
+                type="button"
+                className="ui-icon-btn ui-icon-btn-secondary"
+                onClick={isSpeaking && onStopSpeaking ? onStopSpeaking : onToggleVoiceReplies}
+                aria-label={
+                  isSpeaking
+                    ? "Stop speaking"
+                    : voiceRepliesEnabled
+                      ? "Disable voice replies"
+                      : "Enable voice replies"
+                }
+                title={
+                  isSpeaking
+                    ? "Stop Voice"
+                    : voiceRepliesEnabled
+                      ? "Voice Replies On"
+                      : "Voice Replies Off"
+                }
+                data-testid="genie-voice-reply-toggle"
+              >
+                {voiceRepliesEnabled || isSpeaking ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              </button>
+            )}
 
-        {streaming ? (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onStop}
-            aria-label="Stop response"
-            data-testid="genie-stop-btn"
-          >
-            <Square size={14} />
-            <span>Stop</span>
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="btn btn-primary btn-sm"
-            disabled={value.trim().length === 0}
-            aria-label="Send message"
-            data-testid="genie-send-btn"
-          >
-            <Send size={15} />
-            <span>Send</span>
-          </button>
-        )}
+            {onStartVoice && voiceState !== "unsupported" && (
+              <button
+                type="button"
+                className={`ui-icon-btn ${voiceState === "listening" ? "ui-icon-btn-primary" : "ui-icon-btn-secondary"}`}
+                onClick={voiceState === "listening" ? onStopVoice : onStartVoice}
+                disabled={streaming}
+                aria-label={voiceState === "listening" ? "Stop listening" : "Start voice input"}
+                data-testid="genie-mic-btn"
+              >
+                {voiceState === "listening" ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+            )}
+
+            {streaming ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onStop}
+                aria-label="Stop response"
+                data-testid="genie-stop-btn"
+              >
+                <Square size={14} />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={value.trim().length === 0}
+                aria-label="Send message"
+                data-testid="genie-send-btn"
+              >
+                <Send size={14} />
+                <span>Send</span>
+              </button>
+            )}
+          </div>
+        </div>
       </form>
     </div>
   );

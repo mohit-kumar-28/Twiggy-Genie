@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import {
-  AddToCartMcpInputSchema,
   CancelOrderMcpInputSchema,
-  GetMenuMcpInputSchema,
-  PreviewOrderMcpInputSchema,
-  SearchRestaurantsMcpInputSchema,
   TrackOrderMcpInputSchema,
   ViewCartMcpInputSchema,
   paiseToRupees,
@@ -20,7 +16,9 @@ import {
   type GenieToolTraceItem,
   type PendingActionType
 } from "@twiggy-genie/shared";
+import { z } from "zod";
 import { tool, type ModelMessage, type ToolSet } from "ai";
+import { resolveEffectiveBudgetPair } from "../../modules/discovery/effectiveConstraints.service.js";
 import { AppError, ConflictError, NotFoundError } from "../../utils/errors.js";
 import { getAgentConfig, type AgentConfig } from "../agent.config.js";
 import {
@@ -33,16 +31,36 @@ import {
   revokeInternalAgentToken
 } from "../mcp/agentCredential.service.js";
 import { AgentMcpClient, type McpToolInvocationResult } from "../mcp/agentMcpClient.js";
+import { isAgentDiagnosticsEnabled, logGenieEvent } from "../metrics/agentLogger.js";
 import { computeUsageMetrics } from "../metrics/agentMetrics.js";
 import { isExplicitApproval, isExplicitRejection } from "../policies/confirmationPolicy.js";
 import { confirmationCredentialStore } from "../policies/confirmationStore.js";
 import { mergeConstraints, parseNaturalConstraints } from "../policies/constraintPolicy.js";
+import { parseQuantityCommand } from "../policies/quantityPolicy.js";
+import {
+  detectExplicitRestrictionConflict,
+  isActionableFoodRequest,
+  validateAssistantResponseSafety
+} from "../policies/responseSafety.service.js";
 import { buildGenieSystemPrompt } from "../prompts/systemPrompt.js";
 import {
   classifyProviderError,
   createLlmProvider,
   type LlmProvider
 } from "../providers/providerFactory.js";
+
+
+const POLICY_REJECTION_CODES = new Set([
+  "BUDGET_EXCEEDED",
+  "ALLERGEN_CONFLICT",
+  "DIET_CONFLICT",
+  "RESTAURANT_CLOSED",
+  "DISH_UNAVAILABLE",
+  "CART_RESTAURANT_CONFLICT",
+  "APPROVAL_REQUIRED",
+  "VALIDATION_ERROR",
+  "CANCELLATION_NOT_ALLOWED"
+]);
 
 const TOOL_LABELS: Record<string, string> = {
   search_restaurants: "Searching restaurants",
@@ -54,6 +72,148 @@ const TOOL_LABELS: Record<string, string> = {
   track_order: "Checking delivery status",
   cancel_order: "Cancelling your order"
 };
+
+const READ_ONLY_MCP_TOOLS = new Set([
+  "search_restaurants",
+  "get_menu",
+  "view_cart",
+  "track_order"
+]);
+
+const AgentDietEnum = z.enum(["veg", "nonveg", "jain", "eggetarian"]);
+
+// Compact LLM-facing input schemas: omit address_id (derived server-side) and trim verbose metadata
+const AgentSearchRestaurantsInputSchema = z.object({
+  query: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(40).optional(),
+  cuisine: z.string().trim().max(60).optional(),
+  diet: AgentDietEnum.optional(),
+  jain_friendly: z.boolean().optional(),
+  exclude_allergens: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  max_price: z.number().nonnegative().max(100000).optional(),
+  budget: z.number().nonnegative().max(100000).optional(),
+  min_spice: z.number().int().min(0).max(5).optional(),
+  max_spice: z.number().int().min(0).max(5).optional(),
+  max_eta_minutes: z.number().int().positive().max(180).optional(),
+  open_only: z.boolean().optional(),
+  sort_by: z.enum(["relevance", "rating", "price_asc", "price_desc", "eta", "less_spicy"]).optional(),
+  limit: z.number().int().positive().max(10).optional()
+});
+
+const AgentGetMenuInputSchema = z.object({
+  restaurant_id: z.string().trim().min(1).max(64),
+  query: z.string().trim().max(120).optional(),
+  diet: AgentDietEnum.optional(),
+  jain_friendly: z.boolean().optional(),
+  exclude_allergens: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  max_price: z.number().nonnegative().max(100000).optional(),
+  available_only: z.boolean().optional(),
+  limit: z.number().int().positive().max(15).optional()
+});
+
+const AgentAddToCartInputSchema = z.object({
+  operation: z.enum(["add", "set_quantity", "remove", "substitute"]).optional().default("add"),
+  dish_id: z.string().trim().min(1).max(64).optional(),
+  quantity: z.number().int().positive().max(20).optional(),
+  item_id: z.string().trim().min(1).max(64).optional(),
+  replacement_dish_id: z.string().trim().min(1).max(64).optional()
+});
+
+const AgentPreviewOrderInputSchema = z.object({});
+
+export interface PartialAgentTelemetry {
+  toolTrace: GenieToolTraceItem[];
+  toolCalls: number;
+  successfulToolCalls: number;
+  rejectedToolCalls: number;
+  failedToolCalls: number;
+  cachedToolHits: number;
+  recommendations: GenieDisplayedDish[];
+}
+
+function projectSearchResultForLlm(structured: Record<string, unknown>): Record<string, unknown> {
+  if (structured.success === false) {
+    return structured;
+  }
+  const eligible = (structured.eligible_dishes as Array<Record<string, unknown>> | undefined) ?? [];
+  const compactDishes = eligible.slice(0, 3).map((d) => ({
+    dish_id: d.dish_id,
+    name: d.dish_name,
+    restaurant_id: d.restaurant_id,
+    restaurant: d.restaurant_name,
+    price_paise: d.price_paise,
+    veg_type: d.veg_type,
+    jain: d.jain_friendly,
+    spice: d.spice_level,
+    allergens: d.allergens,
+    eta_m: d.delivery_eta_minutes
+  }));
+  return {
+    success: true,
+    city: structured.city,
+    eligible_count: structured.eligible_dish_count,
+    no_result_reason: structured.no_result_reason ?? null,
+    eligible_dishes: compactDishes
+  };
+}
+
+function canonicalizeValue(val: unknown): unknown {
+  if (Array.isArray(val)) return val.map(canonicalizeValue);
+  if (val && typeof val === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+      const v = (val as Record<string, unknown>)[k];
+      if (v !== undefined) sorted[k] = canonicalizeValue(v);
+    }
+    return sorted;
+  }
+  return val;
+}
+
+export function canonicalizeToolArgs(args: Record<string, unknown>): string {
+  return JSON.stringify(canonicalizeValue(args));
+}
+
+export function computeContextualSuggestions(params: {
+  state: AgentConversationState;
+  hasRecommendations: boolean;
+  lastToolErrorCode?: string | null;
+  noResultReason?: string | null;
+}): string[] {
+  const { state, hasRecommendations, lastToolErrorCode, noResultReason } = params;
+
+  if (state === "AWAITING_ORDER_CONFIRMATION") {
+    return ["Yes, place it", "Edit cart", "Cancel preview"];
+  }
+  if (state === "AWAITING_HIGH_VALUE_CONFIRMATION") {
+    return ["Yes, confirm", "Cancel"];
+  }
+  if (state === "AWAITING_CANCELLATION_CONFIRMATION") {
+    return ["Yes, cancel order", "Keep order"];
+  }
+  if (state === "AWAITING_CART_REPLACEMENT") {
+    return ["Replace cart", "Keep current cart"];
+  }
+  if (lastToolErrorCode === "BUDGET_EXCEEDED") {
+    return ["Show cheaper options", "View cart", "Check my budget"];
+  }
+  if (lastToolErrorCode === "RESTAURANT_CLOSED" || noResultReason === "NO_OPEN_RESTAURANTS") {
+    return ["Find open restaurants", "Show available alternatives", "Browse restaurants"];
+  }
+  if (lastToolErrorCode === "DISH_UNAVAILABLE" || noResultReason) {
+    return ["Show open restaurants", "Change search preferences"];
+  }
+  if (state === "SHOWING_RESULTS" && hasRecommendations) {
+    return ["Add the first one", "Show cheaper options", "Show less spicy options"];
+  }
+  if (state === "CART_UPDATED") {
+    return ["Make it two", "View cart", "Review order"];
+  }
+  if (state === "ORDER_PLACED" || state === "TRACKING_ORDER") {
+    return ["Track order", "View order details"];
+  }
+  return [];
+}
 
 const activeConversationExecutions = new Set<string>();
 
@@ -209,6 +369,7 @@ export async function runGenieChatTurn(
 
     // 3. Deterministic constraint extraction & merge (never weakens saved profile)
     const parsedConstraints = parseNaturalConstraints(input.message);
+    const parsedQuantity = parseQuantityCommand(input.message);
     const mergedConstraints = mergeConstraints(
       profile,
       existingContext.constraints,
@@ -230,12 +391,15 @@ export async function runGenieChatTurn(
       ? deps.mcpClientFactory(config.mcpBaseUrl, issued.rawToken)
       : new AgentMcpClient(config.mcpBaseUrl, issued.rawToken);
 
+    const correlationId = randomUUID();
     const toolTrace: GenieToolTraceItem[] = [];
     let latestCart: Record<string, unknown> | null = null;
     let latestPreview: Record<string, unknown> | null = null;
     let latestOrder: Record<string, unknown> | null = null;
     let latestTracking: Record<string, unknown> | null = null;
     let latestRecommendations: GenieDisplayedDish[] | null = null;
+    let lastToolErrorCode: string | null = null;
+    let lastNoResultReason: string | null = null;
 
     let nextState: AgentConversationState =
       (conversation.state as AgentConversationState) || "IDLE";
@@ -252,19 +416,58 @@ export async function runGenieChatTurn(
       emit("tool.started", { toolName: name, label });
       const res = await mcpClient!.callTool(name, args);
       const summary = res.text.slice(0, 180);
+      const errCode = res.isError
+        ? (res.structuredContent.error as { code?: string } | undefined)?.code ?? "TOOL_ERROR"
+        : undefined;
+      const traceStatus: GenieToolTraceItem["status"] = !res.isError
+        ? "success"
+        : errCode && POLICY_REJECTION_CODES.has(errCode)
+          ? "rejected"
+          : errCode === "TIMEOUT" || errCode === "TOOL_TIMEOUT"
+            ? "timed_out"
+            : "error";
       toolTrace.push({
         toolName: name,
-        status: res.isError ? "error" : "success",
+        status: traceStatus,
         label,
         durationMs: res.durationMs,
-        summary
+        summary,
+        ...(errCode ? { errorCode: errCode } : {})
       });
       emit(res.isError ? "tool.failed" : "tool.completed", {
         toolName: name,
         label,
+        status: traceStatus,
+        ...(errCode ? { errorCode: errCode } : {}),
         durationMs: res.durationMs,
         summary
       });
+      if (res.isError) {
+        logGenieEvent({
+          event: "genie_tool_rejected",
+          correlationId,
+          tool: name,
+          success: false,
+          errorCode: errCode ?? "TOOL_ERROR",
+          durationMs: res.durationMs
+        });
+      } else {
+        logGenieEvent({
+          event: "genie_tool_completed",
+          correlationId,
+          tool: name,
+          transportStatus: 200,
+          success: true,
+          eligibleDishCount:
+            typeof res.structuredContent.eligible_dish_count === "number"
+              ? res.structuredContent.eligible_dish_count
+              : undefined,
+          durationMs: res.durationMs,
+          ...(isAgentDiagnosticsEnabled()
+            ? { appliedConstraints: res.structuredContent.applied_constraints }
+            : {})
+        });
+      }
       return res;
     };
 
@@ -309,6 +512,54 @@ export async function runGenieChatTurn(
           cachedInputTokens: null,
           modelRequests: 0,
           toolCalls: toolTrace.length,
+          latencyMs: Math.round(performance.now() - startMs)
+        })
+      };
+    }
+
+    // Reject invalid cart quantities (zero, negative, fractional, > 20) deterministically
+    if (parsedQuantity.isInvalidQuantity) {
+      const assistantMessage =
+        parsedQuantity.invalidReason ??
+        "Please enter a valid whole-number dish quantity between 1 and 20.";
+      const { assistantMessageId } = await persistConversationTurn({
+        prisma: deps.prisma,
+        userId,
+        conversationId,
+        expectedStateVersion: conversation.stateVersion,
+        userMessage: input.message,
+        clientMessageId: input.clientMessageId,
+        assistantMessage,
+        nextState: "RECOVERABLE_ERROR",
+        structuredContext: nextContext,
+        pendingActionType: null,
+        pendingActionPayload: null,
+        pendingActionExpiresAt: null,
+        assistantMetadata: { toolTrace }
+      });
+
+      emit("assistant.text.completed", { text: assistantMessage }, assistantMessageId);
+      return {
+        conversationId,
+        messageId: assistantMessageId,
+        message: { role: "ASSISTANT", content: assistantMessage },
+        state: "RECOVERABLE_ERROR",
+        requiresUserInput: true,
+        suggestions: ["View cart", "Search restaurants"],
+        toolTrace,
+        recommendations: null,
+        cart: null,
+        orderPreview: null,
+        order: null,
+        tracking: null,
+        usage: computeUsageMetrics({
+          provider: config.provider,
+          model: config.model,
+          inputTokens: null,
+          outputTokens: null,
+          cachedInputTokens: null,
+          modelRequests: 0,
+          toolCalls: 0,
           latencyMs: Math.round(performance.now() - startMs)
         })
       };
@@ -472,12 +723,12 @@ export async function runGenieChatTurn(
 
           const errObj = placeRes.structuredContent.error as
             | {
-                code?: string;
-                message?: string;
-                additional_confirmation_id?: string;
-                total_amount_paise?: number;
-                expires_at?: string;
-              }
+              code?: string;
+              message?: string;
+              additional_confirmation_id?: string;
+              total_amount_paise?: number;
+              expires_at?: string;
+            }
             | undefined;
 
           if (errObj?.code === "ADDITIONAL_CONFIRMATION_REQUIRED" && errObj.additional_confirmation_id) {
@@ -732,13 +983,22 @@ export async function runGenieChatTurn(
     }
 
     // 6. Controlled MCP Toolset for LLM reasoning (place_order intentionally omitted!)
-    const seenToolCalls = new Set<string>();
+    const readOnlyCache = new Map<string, McpToolInvocationResult>();
     let toolCallCount = 0;
+    let successfulToolCalls = 0;
+    let rejectedToolCalls = 0;
+    let failedToolCalls = 0;
+    let cachedToolHits = 0;
 
     const guardedCall = async (
       name: string,
       args: Record<string, unknown>
     ): Promise<McpToolInvocationResult> => {
+      const sig = `${name}:${canonicalizeToolArgs(args)}`;
+      if (READ_ONLY_MCP_TOOLS.has(name) && readOnlyCache.has(sig)) {
+        cachedToolHits += 1;
+        return readOnlyCache.get(sig)!;
+      }
       if (toolCallCount >= config.maxToolCalls) {
         return {
           isError: true,
@@ -750,40 +1010,67 @@ export async function runGenieChatTurn(
           durationMs: 0
         };
       }
-      const sig = `${name}:${JSON.stringify(args)}`;
-      if (seenToolCalls.has(sig)) {
-        return {
-          isError: true,
-          structuredContent: {
-            success: false,
-            error: { code: "DUPLICATE_TOOL_CALL", message: "Duplicate tool call skipped." }
-          },
-          text: "Duplicate tool call skipped.",
-          durationMs: 0
-        };
+      if (!READ_ONLY_MCP_TOOLS.has(name)) {
+        readOnlyCache.clear();
       }
-      seenToolCalls.add(sig);
       toolCallCount += 1;
-      return invokeMcp(name, args);
+      const res = await invokeMcp(name, args);
+      if (res.isError) {
+        const code = (res.structuredContent.error as { code?: string } | undefined)?.code ?? "";
+        if (code === "INTERNAL_ERROR" || code === "MCP_UNAVAILABLE") {
+          failedToolCalls += 1;
+        } else {
+          rejectedToolCalls += 1;
+        }
+      } else {
+        successfulToolCalls += 1;
+        if (READ_ONLY_MCP_TOOLS.has(name)) {
+          readOnlyCache.set(sig, res);
+        }
+      }
+      return res;
     };
 
     const tools: ToolSet = {
       search_restaurants: tool({
         description:
-          "Search eligible restaurants and matching dishes satisfying profile and conversation constraints.",
-        inputSchema: SearchRestaurantsMcpInputSchema,
+          "Search open restaurants and eligible dishes matching profile & conversation constraints.",
+        inputSchema: AgentSearchRestaurantsInputSchema,
         execute: async (args) => {
+          const effectiveBudget = resolveEffectiveBudgetPair([
+            nextContext.constraints.budgetPaise !== undefined
+              ? {
+                limitPaise: nextContext.constraints.budgetPaise,
+                inclusive: nextContext.constraints.budgetInclusive ?? true
+              }
+              : null,
+            typeof args.budget === "number"
+              ? {
+                limitPaise: Math.round(args.budget * 100),
+                inclusive: true
+              }
+              : null,
+            typeof args.max_price === "number"
+              ? {
+                limitPaise: Math.round(args.max_price * 100),
+                inclusive: true
+              }
+              : null
+          ]);
+
           const mergedArgs: Record<string, unknown> = {
             ...args,
+            open_only: args.open_only ?? true,
             ...(nextContext.constraints.diet ? { diet: nextContext.constraints.diet } : {}),
             ...(nextContext.constraints.excludeAllergens.length > 0
               ? { exclude_allergens: nextContext.constraints.excludeAllergens }
               : {}),
-            ...(nextContext.constraints.budgetPaise !== undefined && args.budget === undefined
+            ...(effectiveBudget.limitPaise !== null
               ? {
-                  budget: paiseToRupees(nextContext.constraints.budgetPaise),
-                  max_price_inclusive: nextContext.constraints.budgetInclusive ?? true
-                }
+                budget: paiseToRupees(effectiveBudget.limitPaise),
+                max_price: undefined,
+                max_price_inclusive: effectiveBudget.inclusive
+              }
               : {}),
             ...(nextContext.constraints.maxEtaMinutes !== undefined && args.max_eta_minutes === undefined
               ? { max_eta_minutes: nextContext.constraints.maxEtaMinutes }
@@ -797,65 +1084,146 @@ export async function runGenieChatTurn(
           };
           const res = await guardedCall("search_restaurants", mergedArgs);
           if (!res.isError) {
-            const rests = (res.structuredContent.restaurants as Array<{
-              restaurant_id: string;
-              name: string;
-              matching_dishes: Array<Record<string, unknown>>;
-            }>) ?? [];
+            const eligibleList = res.structuredContent.eligible_dishes as
+              | Array<Record<string, unknown>>
+              | undefined;
+            const recSetId = `rec_${randomUUID().slice(0, 8)}`;
             const displayed: GenieDisplayedDish[] = [];
-            for (const r of rests) {
-              for (const d of r.matching_dishes ?? []) {
-                if (displayed.length >= 6) break;
+            if (Array.isArray(eligibleList) && eligibleList.length > 0) {
+              for (const [idx, d] of eligibleList.slice(0, 6).entries()) {
                 displayed.push({
                   dish_id: String(d.dish_id),
-                  restaurant_id: r.restaurant_id,
-                  restaurant_name: r.name,
-                  name: String(d.name),
+                  restaurant_id: String(d.restaurant_id),
+                  restaurant_name: String(d.restaurant_name),
+                  name: String(d.dish_name),
                   price_paise: Number(d.price_paise),
+                  ...(typeof d.estimated_total_paise === "number"
+                    ? { estimated_total_paise: Number(d.estimated_total_paise) }
+                    : {}),
+                  ...(typeof d.rating === "number" ? { rating: Number(d.rating) } : {}),
+                  ...(typeof d.cuisine === "string" ? { cuisine: d.cuisine } : {}),
                   veg_type: String(d.veg_type),
                   jain_friendly: Boolean(d.jain_friendly),
                   spice_level: Number(d.spice_level),
-                  known_allergens: (d.known_allergens as string[]) ?? [],
-                  estimated_delivery_minutes: Number(d.estimated_delivery_minutes)
+                  known_allergens: (d.allergens as string[]) ?? [],
+                  estimated_delivery_minutes: Number(d.delivery_eta_minutes),
+                  is_available: d.is_available !== false,
+                  is_open: d.is_open !== false,
+                  can_order_now: d.can_order_now !== false,
+                  eligibility_status: "ELIGIBLE",
+                  rank: idx + 1,
+                  recommendation_set_id: recSetId
                 });
+              }
+            } else {
+              const rests = (res.structuredContent.restaurants as Array<{
+                restaurant_id: string;
+                name: string;
+                cuisine?: string;
+                rating?: number;
+                is_open?: boolean;
+                matching_dishes: Array<Record<string, unknown>>;
+              }>) ?? [];
+              for (const r of rests) {
+                for (const d of r.matching_dishes ?? []) {
+                  if (displayed.length >= 6) break;
+                  const canOrderNow = r.is_open !== false && d.is_available !== false;
+                  displayed.push({
+                    dish_id: String(d.dish_id),
+                    restaurant_id: r.restaurant_id,
+                    restaurant_name: r.name,
+                    name: String(d.name),
+                    price_paise: Number(d.price_paise),
+                    ...(typeof r.rating === "number" ? { rating: r.rating } : {}),
+                    ...(typeof r.cuisine === "string" ? { cuisine: r.cuisine } : {}),
+                    veg_type: String(d.veg_type),
+                    jain_friendly: Boolean(d.jain_friendly),
+                    spice_level: Number(d.spice_level),
+                    known_allergens: (d.known_allergens as string[]) ?? [],
+                    estimated_delivery_minutes: Number(d.estimated_delivery_minutes),
+                    is_available: d.is_available !== false,
+                    is_open: r.is_open !== false,
+                    can_order_now: canOrderNow,
+                    eligibility_status: d.eligible === false ? "INELIGIBLE" : "ELIGIBLE",
+                    rank: displayed.length + 1,
+                    recommendation_set_id: recSetId
+                  });
+                }
               }
             }
             if (displayed.length > 0) {
               nextContext.lastRecommendedDishes = displayed;
               latestRecommendations = displayed.slice(0, 3);
               nextState = "SHOWING_RESULTS";
+              lastNoResultReason = null;
+              lastToolErrorCode = null;
+            } else {
+              latestRecommendations = null;
+              lastNoResultReason =
+                typeof res.structuredContent.no_result_reason === "string"
+                  ? res.structuredContent.no_result_reason
+                  : "NO_MATCHING_DISHES";
             }
+          } else {
+            const errObj = res.structuredContent.error as { code?: string } | undefined;
+            lastToolErrorCode = errObj?.code ?? "SEARCH_FAILED";
+            latestRecommendations = null;
           }
-          return res.structuredContent;
+          return projectSearchResultForLlm(res.structuredContent);
         }
       }),
 
       get_menu: tool({
         description: "Retrieve eligible menu items for a restaurant ID.",
-        inputSchema: GetMenuMcpInputSchema,
+        inputSchema: AgentGetMenuInputSchema,
         execute: async (args) => {
           const res = await guardedCall("get_menu", args as Record<string, unknown>);
           if (!res.isError) {
-            const rest = res.structuredContent.restaurant as { restaurant_id: string; name: string } | undefined;
+            const rest = res.structuredContent.restaurant as
+              | { restaurant_id: string; name: string; cuisine?: string; rating?: number; is_open?: boolean }
+              | undefined;
             const dishes = (res.structuredContent.dishes as Array<Record<string, unknown>>) ?? [];
             const eligibleDishes = dishes.filter((d) => d.eligible !== false).slice(0, 6);
             if (rest && eligibleDishes.length > 0) {
+              const recSetId = `rec_${randomUUID().slice(0, 8)}`;
               nextContext.activeRestaurantId = rest.restaurant_id;
-              nextContext.lastRecommendedDishes = eligibleDishes.map((d) => ({
+              nextContext.lastRecommendedDishes = eligibleDishes.map((d, idx) => ({
                 dish_id: String(d.dish_id),
                 restaurant_id: rest.restaurant_id,
                 restaurant_name: rest.name,
                 name: String(d.name),
                 price_paise: Number(d.price_paise),
+                ...(typeof rest.rating === "number" ? { rating: rest.rating } : {}),
+                ...(typeof rest.cuisine === "string" ? { cuisine: rest.cuisine } : {}),
                 veg_type: String(d.veg_type),
                 jain_friendly: Boolean(d.jain_friendly),
                 spice_level: Number(d.spice_level),
                 known_allergens: (d.known_allergens as string[]) ?? [],
-                estimated_delivery_minutes: Number(d.estimated_delivery_minutes)
+                estimated_delivery_minutes: Number(d.estimated_delivery_minutes),
+                is_available: d.is_available !== false,
+                is_open: rest.is_open !== false,
+                can_order_now: rest.is_open !== false && d.is_available !== false,
+                eligibility_status: "ELIGIBLE",
+                rank: idx + 1,
+                recommendation_set_id: recSetId
               }));
               latestRecommendations = nextContext.lastRecommendedDishes.slice(0, 3);
               nextState = "SHOWING_RESULTS";
             }
+            return {
+              success: true,
+              restaurant: res.structuredContent.restaurant,
+              dishes: eligibleDishes.map((d) => ({
+                dish_id: d.dish_id,
+                name: d.name,
+                price_paise: d.price_paise,
+                veg_type: d.veg_type,
+                jain_friendly: d.jain_friendly,
+                spice_level: d.spice_level,
+                known_allergens: d.known_allergens,
+                estimated_delivery_minutes: d.estimated_delivery_minutes
+              }))
+            };
           }
           return res.structuredContent;
         }
@@ -863,10 +1231,11 @@ export async function runGenieChatTurn(
 
       add_to_cart: tool({
         description:
-          "Add a dish or update cart items (add, set_quantity, remove, substitute). Never use replace_cart or clear without explicit user confirmation.",
-        inputSchema: AddToCartMcpInputSchema,
+          "Add or update cart items (add, set_quantity, remove, substitute). Do not use replace_cart/clear without explicit confirmation.",
+        inputSchema: AgentAddToCartInputSchema,
         execute: async (args) => {
-          if (args.operation === "replace_cart" || args.operation === "clear") {
+          const op = args.operation as string;
+          if (op === "replace_cart" || op === "clear") {
             return {
               success: false,
               error: {
@@ -882,11 +1251,13 @@ export async function runGenieChatTurn(
               nextContext.currentCartVersion = Number(latestCart.cart_version ?? 1);
             }
             nextState = "CART_UPDATED";
+            lastToolErrorCode = null;
           } else {
             const errObj = res.structuredContent.error as {
               code?: string;
               details?: Record<string, unknown>;
             } | undefined;
+            lastToolErrorCode = errObj?.code ?? "ADD_TO_CART_FAILED";
             if (errObj?.code === "CART_RESTAURANT_CONFLICT") {
               pendingActionType = "CART_REPLACEMENT";
               pendingActionPayload = {
@@ -895,6 +1266,12 @@ export async function runGenieChatTurn(
               };
               pendingActionExpiresAt = new Date(now.getTime() + 300_000);
               nextState = "AWAITING_CART_REPLACEMENT";
+            } else if (
+              errObj?.code === "RESTAURANT_CLOSED" ||
+              errObj?.code === "DISH_UNAVAILABLE" ||
+              errObj?.code === "BUDGET_EXCEEDED"
+            ) {
+              nextState = "RECOVERABLE_ERROR";
             }
           }
           return res.structuredContent;
@@ -919,7 +1296,7 @@ export async function runGenieChatTurn(
       preview_order: tool({
         description:
           "Generate an authoritative order preview for the user to review and approve. Never places an order.",
-        inputSchema: PreviewOrderMcpInputSchema,
+        inputSchema: AgentPreviewOrderInputSchema,
         execute: async (args) => {
           const res = await guardedCall("preview_order", args as Record<string, unknown>);
           if (res.isError) {
@@ -984,7 +1361,7 @@ export async function runGenieChatTurn(
                 code: "CANCELLATION_NOT_ALLOWED",
                 message: String(
                   trackRes.structuredContent.cancellation_reason ??
-                    "This order can no longer be cancelled."
+                  "This order can no longer be cancelled."
                 )
               }
             };
@@ -1036,35 +1413,91 @@ export async function runGenieChatTurn(
     }
 
     let llmResult;
+    const bufferedDeltas: string[] = [];
+    let timeToFirstApprovedContentMs: number | null = null;
     try {
-      if (deps.stream && provider.stream) {
-        llmResult = await provider.stream(
-          {
+      const runProviderCall = () =>
+        deps.stream && provider.stream
+          ? provider.stream(
+            {
+              system: systemPrompt,
+              messages: historyMessages,
+              tools,
+              abortSignal: controller.signal
+            },
+            (delta) => {
+              if (timeToFirstTokenMs === null) {
+                timeToFirstTokenMs = Math.round(performance.now() - startMs);
+              }
+              // Buffer unverified deltas until responseSafety validates the complete reply
+              bufferedDeltas.push(delta);
+            }
+          )
+          : provider.generate({
             system: systemPrompt,
             messages: historyMessages,
             tools,
             abortSignal: controller.signal
-          },
-          (delta) => {
-            if (timeToFirstTokenMs === null) {
-              timeToFirstTokenMs = Math.round(performance.now() - startMs);
-            }
-            emit("assistant.text.delta", { text: delta });
-          }
-        );
-      } else {
-        llmResult = await provider.generate({
-          system: systemPrompt,
-          messages: historyMessages,
-          tools,
-          abortSignal: controller.signal
-        });
-      }
+          });
+
+      const hardTimeoutPromise = new Promise<never>((_, reject) => {
+        const hardTimer = setTimeout(() => {
+          controller.abort();
+          reject(new AppError(504, "AI_PROVIDER_TIMEOUT", "Genie AI request timed out."));
+        }, config.requestTimeoutMs + 1000);
+        controller.signal.addEventListener("abort", () => clearTimeout(hardTimer), { once: true });
+      });
+
+      llmResult = await Promise.race([runProviderCall(), hardTimeoutPromise]);
     } catch (err) {
+      const partialTelemetry: PartialAgentTelemetry = {
+        toolTrace,
+        toolCalls: toolCallCount,
+        successfulToolCalls,
+        rejectedToolCalls,
+        failedToolCalls,
+        cachedToolHits,
+        recommendations: latestRecommendations ?? []
+      };
       if (deps.abortSignal?.aborted) {
-        throw new AppError(499, "STREAM_ABORTED", "Response stopped by user.");
+        const abortedErr = new AppError(499, "STREAM_ABORTED", "Response stopped by user.");
+        (abortedErr as AppError & { partialTelemetry?: PartialAgentTelemetry }).partialTelemetry = partialTelemetry;
+        throw abortedErr;
       }
-      throw classifyProviderError(err);
+      const classified = classifyProviderError(err);
+      // Case E: Provider failed AFTER authoritative search returned verified dishes — recover gracefully without claiming full LLM completion
+      if (latestRecommendations && latestRecommendations.length > 0) {
+        logGenieEvent({
+          event: "genie_provider_error",
+          correlationId,
+          provider: provider.providerName,
+          model: provider.modelName,
+          errorCode: classified.code,
+          mcpCalls: toolCallCount,
+          cachedToolHits,
+          durationMs: Math.round(performance.now() - startMs)
+        });
+        llmResult = {
+          text: "I ran into a temporary AI phrasing limit, so here are the verified dishes found directly from open kitchens matching your preferences:",
+          inputTokens: null,
+          outputTokens: null,
+          cachedInputTokens: null,
+          modelRequests: 1
+        };
+      } else {
+        (classified as AppError & { partialTelemetry?: PartialAgentTelemetry }).partialTelemetry = partialTelemetry;
+        logGenieEvent({
+          event: "genie_provider_error",
+          correlationId,
+          provider: provider.providerName,
+          model: provider.modelName,
+          errorCode: classified.code,
+          mcpCalls: toolCallCount,
+          cachedToolHits,
+          durationMs: Math.round(performance.now() - startMs)
+        });
+        throw classified;
+      }
     } finally {
       clearTimeout(timer);
       deps.abortSignal?.removeEventListener("abort", onExternalAbort);
@@ -1077,6 +1510,156 @@ export async function runGenieChatTurn(
     } else if (!assistantMessage) {
       assistantMessage = "How can I help with your order?";
     }
+
+    const effectiveDiet = nextContext.constraints.diet ?? profile.diet;
+    const effectiveAllergens = nextContext.constraints.excludeAllergens;
+
+    // Step A: Authoritative response safety gate (before tool-skip / streaming / persistence)
+    const preSafetyCheck = validateAssistantResponseSafety({
+      text: assistantMessage,
+      diet: effectiveDiet,
+      excludeAllergens: effectiveAllergens,
+      verifiedDishes: latestRecommendations ?? nextContext.lastRecommendedDishes
+    });
+    let responseReplacedBySafety = false;
+    if (!preSafetyCheck.safe) {
+      responseReplacedBySafety = true;
+      logGenieEvent({
+        event: "genie_response_safety_blocked",
+        correlationId,
+        violationsCount: preSafetyCheck.violations.length,
+        violationTypes: [...new Set(preSafetyCheck.violations.map((v) => v.type))]
+      });
+      assistantMessage = preSafetyCheck.safeFallbackText!;
+    }
+
+    // Step B: Deterministic MCP tool enforcement for actionable requests if LLM skipped MCP
+    const explicitConflict = detectExplicitRestrictionConflict({
+      message: input.message,
+      diet: effectiveDiet,
+      excludeAllergens: effectiveAllergens
+    });
+    if (toolCallCount === 0 && isActionableFoodRequest(input.message)) {
+      if (explicitConflict.hasConflict) {
+        if (!preSafetyCheck.safe || !/\b(sorry|cannot|can't|couldn't|unable|allergy|excluded)\b/i.test(assistantMessage)) {
+          responseReplacedBySafety = true;
+          assistantMessage = explicitConflict.safeRefusal!;
+        }
+      } else {
+        const searchRes = await tools.search_restaurants.execute!(
+          {
+            ...(parsedQuantity.itemHint ? { query: parsedQuantity.itemHint } : {}),
+            open_only: true,
+            limit: 5
+          },
+          { toolCallId: `enf-sr-${randomUUID().slice(0, 6)}`, messages: historyMessages, context: {} }
+        ) as Record<string, unknown>;
+        const foundDishes = (searchRes.eligible_dishes as Array<Record<string, unknown>> | undefined) ?? [];
+        if (foundDishes.length > 0 && !latestRecommendations) {
+          assistantMessage = `I found ${foundDishes.length} verified open option(s) matching your preferences.`;
+          responseReplacedBySafety = true;
+        }
+      }
+    }
+
+    // Step C: Authoritative high-quantity add_to_cart + preview progression when LLM searched but omitted add_to_cart
+    if (
+      parsedQuantity.isQuantityIntent &&
+      parsedQuantity.action === "ADD" &&
+      parsedQuantity.quantity !== null &&
+      parsedQuantity.quantity >= 2 &&
+      /\b(order|add)\b/i.test(input.message) &&
+      !latestCart &&
+      !latestPreview &&
+      lastToolErrorCode === null &&
+      !explicitConflict.hasConflict
+    ) {
+      let candidates = latestRecommendations ?? nextContext.lastRecommendedDishes;
+      if (candidates.length === 0 && parsedQuantity.itemHint) {
+        await tools.search_restaurants.execute!(
+          { query: parsedQuantity.itemHint, open_only: true, limit: 5 },
+          { toolCallId: `hq-sr-${randomUUID().slice(0, 6)}`, messages: historyMessages, context: {} }
+        );
+        candidates = latestRecommendations ?? nextContext.lastRecommendedDishes;
+      }
+      const targetDish =
+        (parsedQuantity.itemHint
+          ? candidates.find((d) =>
+            d.name.toLowerCase().includes(parsedQuantity.itemHint!.toLowerCase().split(" ")[0] ?? "")
+          )
+          : undefined) ?? candidates[0];
+
+      if (targetDish) {
+        const addOut = (await tools.add_to_cart.execute!(
+          { operation: "add", dish_id: targetDish.dish_id, quantity: parsedQuantity.quantity },
+          { toolCallId: `hq-add-${randomUUID().slice(0, 6)}`, messages: historyMessages, context: {} }
+        )) as { success?: boolean; error?: { code?: string; message?: string }; cart?: Record<string, unknown> };
+
+        if (addOut.success === false) {
+          responseReplacedBySafety = true;
+          const totalEstRupees = paiseToRupees(targetDish.price_paise * parsedQuantity.quantity);
+          if (addOut.error?.code === "BUDGET_EXCEEDED" && nextContext.constraints.budgetPaise !== undefined) {
+            assistantMessage = `Adding ${parsedQuantity.quantity} × ${targetDish.name} would bring your total to ₹${totalEstRupees}, which exceeds your ₹${paiseToRupees(nextContext.constraints.budgetPaise)} budget. Your cart was not changed.`;
+          } else {
+            assistantMessage = addOut.error?.message ?? "I couldn't add that quantity to your cart.";
+          }
+        } else {
+          const prevOut = (await tools.preview_order.execute!(
+            {},
+            { toolCallId: `hq-prev-${randomUUID().slice(0, 6)}`, messages: historyMessages, context: {} }
+          )) as { success?: boolean };
+          if (prevOut.success !== false && latestPreview) {
+            responseReplacedBySafety = true;
+            assistantMessage = formatPreviewMessage(latestPreview);
+          }
+        }
+      }
+    }
+
+    // Case B/C truthfulness guard: never claim recommendations exist when search failed or returned 0 eligible dishes
+    const searchFailedInTurn = toolTrace.some(
+      (t) => t.toolName === "search_restaurants" && (t.status === "error" || t.status === "timed_out")
+    );
+    if (
+      (!latestRecommendations || latestRecommendations.length === 0) &&
+      (searchFailedInTurn || lastNoResultReason) &&
+      /\b(verified .* options|here are .* options|found these .* options|recommended options)\b/i.test(assistantMessage)
+    ) {
+      responseReplacedBySafety = true;
+      assistantMessage = searchFailedInTurn
+        ? "I couldn't complete the restaurant search right now. Please try again or browse available kitchens on Discover."
+        : "I couldn't find currently open dishes matching all of your dietary, allergen, and budget restrictions. Try adjusting your price ceiling or filters.";
+    }
+
+    // Final safety check on the final outbound message before any SSE delta or DB persistence
+    const finalSafety = validateAssistantResponseSafety({
+      text: assistantMessage,
+      diet: effectiveDiet,
+      excludeAllergens: effectiveAllergens,
+      verifiedDishes: latestRecommendations ?? nextContext.lastRecommendedDishes
+    });
+    if (!finalSafety.safe) {
+      responseReplacedBySafety = true;
+      logGenieEvent({
+        event: "genie_response_safety_blocked",
+        correlationId,
+        violationsCount: finalSafety.violations.length,
+        violationTypes: [...new Set(finalSafety.violations.map((v) => v.type))]
+      });
+      assistantMessage = finalSafety.safeFallbackText!;
+    }
+
+    const persistedMetadata: Record<string, unknown> = {
+      toolTrace,
+      ...(latestRecommendations && latestRecommendations.length > 0
+        ? { recommendations: latestRecommendations }
+        : {}),
+      ...(latestPreview ? { orderPreview: latestPreview } : {}),
+      ...(latestOrder ? { placedOrder: latestOrder } : {}),
+      ...(nextState === "AWAITING_HIGH_VALUE_CONFIRMATION"
+        ? { highValueMessage: assistantMessage }
+        : {})
+    };
 
     const { assistantMessageId } = await persistConversationTurn({
       prisma: deps.prisma,
@@ -1091,8 +1674,19 @@ export async function runGenieChatTurn(
       pendingActionType,
       pendingActionPayload,
       pendingActionExpiresAt,
-      assistantMetadata: { toolTrace }
+      assistantMetadata: persistedMetadata
     });
+
+    if (deps.stream) {
+      timeToFirstApprovedContentMs = Math.round(performance.now() - startMs);
+      if (!responseReplacedBySafety && bufferedDeltas.length > 0 && bufferedDeltas.join("").trim() === assistantMessage) {
+        for (const chunk of bufferedDeltas) {
+          emit("assistant.text.delta", { text: chunk }, assistantMessageId);
+        }
+      } else {
+        emit("assistant.text.delta", { text: assistantMessage }, assistantMessageId);
+      }
+    }
 
     if (latestRecommendations) {
       emit("recommendations.ready", { recommendations: latestRecommendations }, assistantMessageId);
@@ -1108,12 +1702,12 @@ export async function runGenieChatTurn(
     }
     emit("assistant.text.completed", { text: assistantMessage }, assistantMessageId);
 
-    const suggestions =
-      nextState === "AWAITING_ORDER_CONFIRMATION"
-        ? ["Yes, place it", "Cancel"]
-        : nextState === "SHOWING_RESULTS"
-          ? ["Add the first one", "Show cheaper options"]
-          : [];
+    const suggestions = computeContextualSuggestions({
+      state: nextState,
+      hasRecommendations: ((latestRecommendations as GenieDisplayedDish[] | null)?.length ?? 0) > 0,
+      lastToolErrorCode,
+      noResultReason: lastNoResultReason
+    });
     const usage = computeUsageMetrics({
       provider: provider.providerName,
       model: provider.modelName,
@@ -1123,6 +1717,23 @@ export async function runGenieChatTurn(
       modelRequests: llmResult.modelRequests,
       toolCalls: toolTrace.length,
       latencyMs: Math.round(performance.now() - startMs)
+    });
+    logGenieEvent({
+      event: "genie_turn_completed",
+      correlationId,
+      provider: provider.providerName,
+      model: provider.modelName,
+      llmCalls: llmResult.modelRequests,
+      mcpCalls: toolCallCount,
+      successfulToolCalls,
+      rejectedToolCalls,
+      failedToolCalls,
+      cachedToolHits,
+      timeToFirstEventMs,
+      timeToFirstTokenMs,
+      timeToFirstApprovedContentMs,
+      durationMs: usage.latencyMs,
+      timedOut: false
     });
     emit(
       "agent.completed",

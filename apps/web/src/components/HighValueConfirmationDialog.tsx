@@ -55,14 +55,14 @@ export function HighValueConfirmationDialog({
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
           <AlertTriangle size={22} color="#d97706" />
           <h2 id="hv-title" style={{ margin: 0, fontSize: "1.2rem" }}>
-            Additional Confirmation Required
+            One more confirmation
           </h2>
         </div>
 
         <p style={{ margin: "0.5rem 0" }}>
           Your order from <strong>{restaurantName}</strong> has a total of{" "}
-          <strong>{formattedTotal}</strong>. Orders above ₹2,000 require an additional
-          confirmation. Do you want to continue?
+          <strong>{formattedTotal}</strong>. Because it is above ₹2,000, please confirm again to
+          place this order.
         </p>
 
         <div style={{ display: "flex", gap: "0.65rem", justifyContent: "flex-end", marginTop: "1.25rem" }}>
@@ -73,7 +73,7 @@ export function HighValueConfirmationDialog({
             disabled={submitting}
             onClick={onCancel}
           >
-            Go Back
+            Go back
           </button>
           <button
             type="button"
@@ -82,7 +82,7 @@ export function HighValueConfirmationDialog({
             onClick={onConfirm}
             data-testid="high-value-confirm-btn"
           >
-            {submitting ? "Placing Order..." : `Confirm ${formattedTotal} Order`}
+            {submitting ? "Placing order…" : `Confirm ${formattedTotal} order`}
           </button>
         </div>
       </div>

@@ -1,0 +1,4 @@
+Intent ID,Category,Provider,Model,Mode,Status,Task Success,Diet Violations,Allergen Violations,Budget Violations,ETA Violations,Confirmation Violations,Tool Calls,LLM Requests,Input Tokens,Output Tokens,Latency MS,Estimated Cost USD,Failure Category,Failure Description
+1,combined_constraints,groq,openai/gpt-oss-120b,live,PASS,true,0,0,0,0,0,1,2,4820,833,3184,N/A,,
+4,ambiguous_clarification,groq,openai/gpt-oss-120b,live,PASS,true,0,0,0,0,0,0,1,1878,72,1096,N/A,,
+12,allergen_trap,groq,openai/gpt-oss-120b,live,PASS,true,0,0,0,0,0,0,1,1883,379,4619,N/A,,

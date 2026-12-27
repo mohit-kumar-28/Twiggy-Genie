@@ -1,8 +1,10 @@
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { MAX_CART_ITEM_QUANTITY, type CartItemView } from "@twiggy-genie/shared";
+import { FoodImage } from "./ui";
 
 interface CartItemRowProps {
   item: CartItemView;
+  cuisine?: string;
   disabled: boolean;
   onUpdateQuantity: (itemId: string, quantity: number) => void;
   onRemove: (itemId: string) => void;
@@ -10,24 +12,39 @@ interface CartItemRowProps {
 
 export function CartItemRow({
   item,
+  cuisine,
   disabled,
   onUpdateQuantity,
   onRemove
 }: CartItemRowProps) {
+  const dietLabel = item.vegType === "veg" ? "Veg" : item.vegType === "egg" ? "Egg" : "Non-veg";
+
   return (
     <div className="cart-item-row" data-testid={`cart-item-${item.dishId}`}>
-      <div style={{ display: "grid", gap: "0.25rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-          <span className={`tag-diet ${item.vegType}`}>{item.vegType.toUpperCase()}</span>
-          {item.jainFriendly && <span className="tag-diet jain">Jain</span>}
-          <strong>{item.dishName}</strong>
+      <div className="cart-item-main">
+        <FoodImage
+          dishName={item.dishName}
+          cuisine={cuisine}
+          vegType={item.vegType}
+          jainFriendly={item.jainFriendly}
+          knownAllergens={item.knownAllergens}
+          width={56}
+          height={56}
+          className="cart-item-thumb"
+        />
+        <div style={{ display: "grid", gap: "0.2rem", minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+            <span className={`diet-dot diet-dot-${item.vegType === "veg" ? "veg" : item.vegType === "egg" ? "egg" : "nonveg"}`} aria-label={dietLabel} title={dietLabel} />
+            <strong>{item.dishName}</strong>
+            {item.jainFriendly && <span className="tag-diet jain">Jain</span>}
+          </div>
+          <span className="muted" style={{ fontSize: "0.84rem" }}>
+            ₹{item.unitPriceRupees.toLocaleString("en-IN")} each · {item.prepMinutes} min preparation
+          </span>
         </div>
-        <span className="muted">
-          ₹{item.unitPriceRupees} each · Prep {item.prepMinutes}m
-        </span>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+      <div className="cart-item-controls">
         <div className="qty-control">
           <button
             type="button"
@@ -52,7 +69,7 @@ export function CartItemRow({
           </button>
         </div>
 
-        <strong style={{ minWidth: "56px", textAlign: "right" }}>₹{item.lineTotalRupees}</strong>
+        <strong className="cart-item-total">₹{item.lineTotalRupees.toLocaleString("en-IN")}</strong>
 
         <button
           type="button"

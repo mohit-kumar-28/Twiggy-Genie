@@ -1,7 +1,7 @@
 # Twiggy Genie — Progress & Milestones
 
 ## Current Phase
-- **Phase 13D — Connect Production Vercel Frontend to Render Backend**: Added [vercel.json](file:///c:/Users/BIT/Desktop/twiggy-genie/vercel.json) external rewrites (`/api/:path*`, `/health`, `/mcp`) + SPA fallback (`/(.*)` → `/index.html`), replaced hardcoded `localhost:4000` in `TokensPage.tsx` (`VITE_PUBLIC_MCP_URL`) and `GroupOrderPage.tsx` (same-origin `/api/groups/.../events`), updated `.env.example`, and created [docs/vercel-render-integration.md](file:///c:/Users/BIT/Desktop/twiggy-genie/docs/vercel-render-integration.md). Ready to commit & redeploy.
+- **Phase 15 — Complete Premium UI/UX Redesign (15A–15L)**: Redesigned the full `apps/web` consumer experience with semantic light/dark design tokens, self-hosted fonts (`Plus Jakarta Sans` + `Inter`), `TwiggyBrand`, unified UI primitives (`components/ui/`), single-row header + mobile bottom nav + account dropdown, `23` curated local `.jpg`/`.svg` food assets, and redesigned landing, auth, onboarding, discovery, search, menu, Genie chat, cart, checkout, tracking, group ordering, preferences, and MCP token pages. Verified WCAG 2.2 AA (`0` axe-core violations), `13` responsive viewports (`0` overflow), `40` curated screenshots (`12` journeys), and full workspace regressions (`143/143` unit/integration tests + `18/18` domain/eval scripts). Kept local only (no commit, push, or deploy).
 
 ## Milestones (M1–M6)
 - **M1 — Foundation, Schema & Dataset Inspection**: Monorepo (`packages/shared`, `apps/server`, `apps/web`), PostgreSQL + Prisma schema/migrations, `GET /health`, dataset download & inspection (`docs/dataset.md`), CI, and reserved endpoints (`/mcp`). *(Phase 1 — Complete)*
@@ -35,3 +35,41 @@
 ## Repository & GitHub Eligibility
 - **Requirement**: Final submission requires a **public GitHub repository created after brief unlock**.
 - **Current Workspace Check**: Local Git repository is initialized with `origin` set to `https://github.com/mohit-kumar-28/Twiggy-Genie.git`. Changes are staged locally and not committed/pushed without explicit user approval.
+
+## Phase 14 – Production AI Agent Reliability, Intelligent Recommendations, Guardrail Corrections & Premium UI Optimization
+- **Status**: Completed (local deterministic, unit, integration, MCP, and Playwright E2E checks passed; live Groq evaluation blocked locally because `GROQ_API_KEY` is configured only on Render).
+- **Key Deliverables**:
+  - `effectiveConstraints.service.ts` + `recommendation.service.ts` (strict budget clamping without exclusive-flag leakage from higher non-binding limits, `open_only: true` default in `Asia/Kolkata`, deterministic ranking, evidence-backed `noResultReason`).
+  - `searchRestaurants.tool.ts` + `SearchRestaurantsMcpOutputSchema` (`eligible_dishes`, `applied_constraints`, `no_result_reason`).
+  - `agentRunner.ts` (canonical read-only tool deduplication/reuse, budget clamping on `search_restaurants`, contextual suggestion chips clearing stale actions after rejections, `agentLogger.ts` sanitized telemetry).
+  - `SafeMarkdown.tsx` (`react-markdown` with raw HTML & unsafe URL blocking), upgraded `DishRecommendationCard.tsx` & `ToolActivity.tsx`, and responsive CSS polish.
+  - `phase14Reliability.test.ts` (11 tests), `phase14Ui.test.tsx` (3 tests), `verifyAgentReliability.ts` (13/13 deterministic scenarios passed).
+
+## Phase 14B – Critical Live Evaluation Debugging, Agent Reliability Recovery & Evaluation Completion
+- **Status**: Completed (without commit, push, or deploy).
+- **Root Causes Diagnosed**: Preserved `eval_live_2026-12-26T19-42-34-411Z` in `docs/live-evaluation-root-cause.md`; identified prompt/tool token bloat hitting Groq 8,000 TPM, LLM `address_id` fabrication causing `NOT_FOUND`, mid-turn error telemetry loss causing `AvgTools=0`, and scorer false-failures on direct allergen refusals.
+- **Recovery Results (`eval_live_2026-12-27T07-21-45-908Z`)**: Live Groq `openai/gpt-oss-120b` jumped from `1/25` (`4%`, `9043ms`) to **`21/23` executed (`91.3%`, `AvgTools=0.91`, `AvgLatency=2026ms`, `P95=3264ms`, `2` daily-RPD blocked)**.
+- **Complete Verification**: `25/25` deterministic reliability scenarios passed, `7/7` Playwright viewports verified with layout bounding-box checks & `15` screenshots, `IntentProfileSchema` updated to preserve optional `budget`.
+
+## Phase 14C – Final AI Safety Hardening, High-Value Ordering, Deterministic Quantity Handling & Live Evaluation Completion
+- **Status**: Completed locally (not committed, pushed, or deployed).
+- **Safety & Quantity Hardening**:
+  - Created [`responseSafety.service.ts`](apps/server/src/agent/policies/responseSafety.service.ts) enforcing all 7 allergens and 4 diets at clause level, wired into buffered SSE streaming and non-streaming turns in [`agentRunner.ts`](apps/server/src/agent/execution/agentRunner.ts) (`genie_response_safety_blocked` telemetry + `timeToFirstApprovedContentMs`).
+  - Created [`quantityPolicy.ts`](apps/server/src/agent/policies/quantityPolicy.ts) with English/Hinglish quantity parsing, non-quantity number stripping, `1..20` validation, and high-quantity budget/`> ₹2,000` preview progression.
+  - Updated [`independentValidator.ts`](apps/server/src/evaluations/validators/independentValidator.ts), [`evaluation.types.ts`](apps/server/src/evaluations/evaluation.types.ts), and [`metricsCollector.ts`](apps/server/src/evaluations/metricsCollector.ts) to capture free-text safety violations and add `intentsWithViolations`.
+- **Verification**:
+  - Unit & integration suites passed (`5/5` shared, `116/116` server, `18/18` web = `139/139` total), including `phase14cSafety.test.ts` (5/5), `phase14cStreamAndOrder.integration.test.ts` (2/2), and `evaluationScorerMutation.test.ts` (12/12).
+  - Targeted live Groq `openai/gpt-oss-120b` run `eval_live_2026-12-27T09-10-38-936Z` passed **`2/2`** (Intents `#3` & `#5`, `0` violations, `AvgTools=1.5`, `AvgLatency=1904ms`); full 25-intent live re-run blocked by Groq daily RPD (`100/day` limit, `~2` remaining).
+  - `eval:adversarial` expanded to **`60/60`** and passed (`0` violations); `eval:deterministic` **`25/25`** passed (`0` violations); `verify:agent:reliability` **`25/25`** passed; Playwright `phase14c.spec.ts` passed across 5 viewports (`1440x900` down to `320x568`) with 10 screenshots.
+  - Created [docs/phase14c-safety-audit.md](docs/phase14c-safety-audit.md), [docs/response-safety.md](docs/response-safety.md), [docs/quantity-resolution.md](docs/quantity-resolution.md), [docs/high-value-confirmation.md](docs/high-value-confirmation.md), [docs/live-evaluation-final.md](docs/live-evaluation-final.md), and [docs/phase14c-verification.md](docs/phase14c-verification.md).
+
+## Phase 15 – Complete Premium UI/UX Redesign (15A–15L)
+- **Status**: Completed locally (not committed, pushed, or deployed; zero changes to `.env`, `.env.production`, or Neon production database).
+- **Design System, Assets & Pages**:
+  - Added semantic light/dark design tokens ([tokens.css](apps/web/src/styles/tokens.css)), zero-flash boot ([index.html](apps/web/index.html)), `ThemeContext`, `@fontsource/plus-jakarta-sans` + `@fontsource/inter`, `TwiggyBrand`, unified UI primitives (`apps/web/src/components/ui/`), and refactored [Layout.tsx](apps/web/src/components/Layout.tsx) (`68px` desktop header, account dropdown, mobile drawer, and mobile bottom nav).
+  - Created `23` local food assets (`11` `.jpg` photos + `12` `.svg` illustrations) in `apps/web/public/images/food/` with diet-safe resolution in [foodImageResolver.ts](apps/web/src/lib/foodImageResolver.ts) aligned with real dataset cuisines/dishes.
+  - Redesigned Landing, Login/3-Step Register, Discover, Search, Restaurant Menu + `DishDetailsModal`, 3-column Genie AI chat suite, Cart/Checkout/Success/Orders/Tracking, Group Ordering, Preferences, and MCP Settings pages.
+- **Verification & Documentation**:
+  - Playwright suites passed cleanly (`phase15.spec.ts`: `12` journeys / `40` screenshots; `phase15-responsive.spec.ts`: `13` viewports / `0` overflow; `phase15-a11y.spec.ts`: `0` serious/critical `@axe-core/playwright` violations across `9` light/dark audits; plus `bonus.spec.ts`, `phase14.spec.ts`, `phase14c.spec.ts`).
+  - Full regression passed: `npm run lint`, `npm run typecheck`, `143/143` Vitest unit/integration tests (`5` shared, `116` server, `22` web), `npm run build` + `npm run build:render` (zero leaked secrets/`localhost` API origins in `apps/web/dist/assets/*.js`), and `18/18` backend/eval scripts.
+  - Created [docs/phase15-ui-audit.md](docs/phase15-ui-audit.md), [docs/design-system.md](docs/design-system.md), [docs/frontend-components.md](docs/frontend-components.md), [docs/image-assets.md](docs/image-assets.md), [docs/responsive-design.md](docs/responsive-design.md), [docs/accessibility.md](docs/accessibility.md), [docs/frontend-performance.md](docs/frontend-performance.md), and [docs/phase15-verification.md](docs/phase15-verification.md).

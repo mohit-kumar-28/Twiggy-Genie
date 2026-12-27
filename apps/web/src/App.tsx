@@ -1,55 +1,83 @@
-import type { ReactNode } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { Skeleton, ToastProvider } from "./components/ui";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
-import { AddressesPage } from "./pages/AddressesPage";
-import { CartPage } from "./pages/CartPage";
-import { CheckoutPage } from "./pages/CheckoutPage";
+import { ThemeProvider } from "./context/ThemeContext";
 import { DiscoverPage } from "./pages/DiscoverPage";
-import { GeniePage } from "./pages/GeniePage";
-import { GroupJoinPage } from "./pages/GroupJoinPage";
-import { GroupOrderPage } from "./pages/GroupOrderPage";
-import { GroupsPage } from "./pages/GroupsPage";
 import { LoginPage } from "./pages/LoginPage";
-import { OrderDetailsPage } from "./pages/OrderDetailsPage";
-import { OrderSuccessPage } from "./pages/OrderSuccessPage";
-import { OrderTrackingPage } from "./pages/OrderTrackingPage";
-import { OrdersPage } from "./pages/OrdersPage";
-import { PreferencesPage } from "./pages/PreferencesPage";
-import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
-import { RestaurantMenuPage } from "./pages/RestaurantMenuPage";
-import { SearchPage } from "./pages/SearchPage";
-import { TokensPage } from "./pages/TokensPage";
 import { WelcomePage } from "./pages/WelcomePage";
+
+const GeniePage = lazy(() => import("./pages/GeniePage").then((m) => ({ default: m.GeniePage })));
+const SearchPage = lazy(() => import("./pages/SearchPage").then((m) => ({ default: m.SearchPage })));
+const RestaurantMenuPage = lazy(() =>
+  import("./pages/RestaurantMenuPage").then((m) => ({ default: m.RestaurantMenuPage }))
+);
+const CartPage = lazy(() => import("./pages/CartPage").then((m) => ({ default: m.CartPage })));
+const CheckoutPage = lazy(() =>
+  import("./pages/CheckoutPage").then((m) => ({ default: m.CheckoutPage }))
+);
+const OrdersPage = lazy(() => import("./pages/OrdersPage").then((m) => ({ default: m.OrdersPage })));
+const OrderSuccessPage = lazy(() =>
+  import("./pages/OrderSuccessPage").then((m) => ({ default: m.OrderSuccessPage }))
+);
+const OrderTrackingPage = lazy(() =>
+  import("./pages/OrderTrackingPage").then((m) => ({ default: m.OrderTrackingPage }))
+);
+const OrderDetailsPage = lazy(() =>
+  import("./pages/OrderDetailsPage").then((m) => ({ default: m.OrderDetailsPage }))
+);
+const ProfilePage = lazy(() =>
+  import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
+const AddressesPage = lazy(() =>
+  import("./pages/AddressesPage").then((m) => ({ default: m.AddressesPage }))
+);
+const TokensPage = lazy(() => import("./pages/TokensPage").then((m) => ({ default: m.TokensPage })));
+const PreferencesPage = lazy(() =>
+  import("./pages/PreferencesPage").then((m) => ({ default: m.PreferencesPage }))
+);
+const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
+const GroupOrderPage = lazy(() =>
+  import("./pages/GroupOrderPage").then((m) => ({ default: m.GroupOrderPage }))
+);
+const GroupJoinPage = lazy(() =>
+  import("./pages/GroupJoinPage").then((m) => ({ default: m.GroupJoinPage }))
+);
+
+function RouteLoading() {
+  return (
+    <div className="container" style={{ paddingTop: "2rem" }} role="status" aria-label="Loading session">
+      <div className="card" style={{ display: "grid", gap: "0.75rem", maxWidth: 460, margin: "2rem auto" }}>
+        <Skeleton height={22} width="55%" />
+        <Skeleton height={14} width="85%" />
+        <Skeleton height={14} width="70%" />
+      </div>
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { auth, loading } = useAuth();
-  if (loading) {
-    return <p className="muted">Checking your session...</p>;
-  }
-  if (!auth) {
-    return <Navigate to="/login" replace />;
-  }
+  if (loading) return <RouteLoading />;
+  if (!auth) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
 function GuestRoute({ children }: { children: ReactNode }) {
   const { auth, loading } = useAuth();
-  if (loading) {
-    return <p className="muted">Checking your session...</p>;
-  }
-  if (auth) {
-    return <Navigate to="/discover" replace />;
-  }
+  if (loading) return <RouteLoading />;
+  if (auth) return <Navigate to="/discover" replace />;
   return <>{children}</>;
 }
 
 export function AppRoutes() {
   return (
     <Layout>
-      <Routes>
+      <Suspense fallback={<RouteLoading />}>
+        <Routes>
         <Route path="/" element={<WelcomePage />} />
         <Route
           path="/register"
@@ -213,16 +241,21 @@ export function AppRoutes() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Layout>
   );
 }
 
 export function App() {
   return (
-    <AuthProvider>
-      <CartProvider>
-        <AppRoutes />
-      </CartProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <CartProvider>
+            <AppRoutes />
+          </CartProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

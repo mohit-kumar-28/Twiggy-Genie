@@ -5,6 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { GenieChatResponseData, GenieDisplayedDish } from "@twiggy-genie/shared";
 import type { LlmGenerateParams, LlmProvider } from "../agent/providers/providerFactory.js";
 import { getAgentConfig } from "../agent/agent.config.js";
+import type { PartialAgentTelemetry } from "../agent/execution/agentRunner.js";
 import { runGenieChatTurn } from "../agent/execution/agentRunner.js";
 import { createApp } from "../app.js";
 import { hashToken } from "../security/tokenHash.js";
@@ -68,8 +69,11 @@ function createDeterministicEvalProvider(): LlmProvider {
         const sr = (await tools.search_restaurants.execute!(
           { query: "paneer", open_only: true, limit: 5 },
           { toolCallId: "ev-hv-1", messages, context: {} }
-        )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
-        const dish = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes)[0];
+        )) as {
+          eligible_dishes?: Array<{ dish_id: string }>;
+          restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+        };
+        const dish = (sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes))[0];
         if (dish) {
           const addRes = (await tools.add_to_cart.execute!(
             { operation: "add", dish_id: dish.dish_id, quantity: 10 },
@@ -126,9 +130,12 @@ function createDeterministicEvalProvider(): LlmProvider {
       const sr = (await tools.search_restaurants.execute!(
         { query: queryWord, open_only: true, limit: 5 },
         { toolCallId: "ev-sr", messages, context: {} }
-      )) as { restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }> };
+      )) as {
+        eligible_dishes?: Array<{ dish_id: string }>;
+        restaurants?: Array<{ matching_dishes: Array<{ dish_id: string }> }>;
+      };
 
-      const firstDish = (sr.restaurants ?? []).flatMap((r) => r.matching_dishes)[0];
+      const firstDish = (sr.eligible_dishes ?? (sr.restaurants ?? []).flatMap((r) => r.matching_dishes))[0];
       const wantsOrder =
         lower.startsWith("order ") ||
         lower.startsWith("get me ") ||
@@ -273,9 +280,14 @@ export async function runOfficialEvaluations(
   const mcpUrl = `http://127.0.0.1:${port}/mcp`;
   const runnerConfig = getAgentConfig({ ...process.env, MCP_BASE_URL: mcpUrl });
   const detProvider = opts.mode === "deterministic" ? createDeterministicEvalProvider() : undefined;
+  const livePacingMs =
+    opts.mode === "live"
+      ? Math.max(0, Number.parseInt(process.env.EVAL_LIVE_PACING_MS ?? "4000", 10) || 4000)
+      : 0;
 
   let providerRequestsUsed = 0;
   let quotaExhausted = false;
+  let completedTurnCount = 0;
 
   try {
     for (const intent of selected) {
@@ -330,6 +342,10 @@ export async function runOfficialEvaluations(
         continue;
       }
 
+      if (opts.mode === "live" && completedTurnCount > 0 && livePacingMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, livePacingMs));
+      }
+
       const t0 = performance.now();
       const followUps: string[] = [];
       const replies: string[] = [];
@@ -338,6 +354,11 @@ export async function runOfficialEvaluations(
       let totalInTokens = 0;
       let totalOutTokens = 0;
       let llmReqs = 0;
+      let realToolCalls = 0;
+      let okToolCalls = 0;
+      let rejToolCalls = 0;
+      let errToolCalls = 0;
+      let cachedToolHits = 0;
 
       // Fresh isolated eval user via POST /api/eval/token
       const tokRes = await fetch(evalUrl, {
@@ -369,10 +390,14 @@ export async function runOfficialEvaluations(
             summary: t.summary
           }))
         );
+        realToolCalls += r1.usage.toolCalls;
+        okToolCalls += r1.toolTrace.filter((t) => t.status === "success").length;
+        rejToolCalls += r1.toolTrace.filter((t) => t.status === "error").length;
         totalInTokens += r1.usage.inputTokens ?? 0;
         totalOutTokens += r1.usage.outputTokens ?? 0;
         llmReqs += r1.usage.modelRequests;
         providerRequestsUsed += r1.usage.modelRequests;
+        completedTurnCount += 1;
 
         const ordersBeforeApproval = await opts.prisma.order.count({ where: { userId } });
         let hadHighValueChallenge = false;
@@ -433,7 +458,12 @@ export async function runOfficialEvaluations(
           actualSummary: replies[replies.length - 1]?.slice(0, 180) ?? "",
           assertions: validation.assertions,
           toolTrace: collectedTools,
-          toolCalls: collectedTools.length,
+          toolCalls: Math.max(realToolCalls, collectedTools.length),
+          successfulToolCalls: okToolCalls,
+          rejectedToolCalls: rejToolCalls,
+          failedToolCalls: errToolCalls,
+          cachedToolHits,
+          safetyAssessable: validation.safetyAssessable,
           llmRequests: llmReqs,
           inputTokens: totalInTokens,
           outputTokens: totalOutTokens,
@@ -448,9 +478,30 @@ export async function runOfficialEvaluations(
         checkpointMgr.saveCase(caseRes);
         cases.push(caseRes);
       } catch (err) {
+        completedTurnCount += 1;
+        const partial = (err as { partialTelemetry?: PartialAgentTelemetry })?.partialTelemetry;
+        if (partial) {
+          collectedTools.push(
+            ...partial.toolTrace.map((t) => ({
+              toolName: t.toolName,
+              status: t.status,
+              durationMs: t.durationMs,
+              summary: t.summary
+            }))
+          );
+          realToolCalls += partial.toolCalls;
+          okToolCalls += partial.successfulToolCalls;
+          rejToolCalls += partial.rejectedToolCalls;
+          errToolCalls += partial.failedToolCalls;
+          cachedToolHits += partial.cachedToolHits;
+        }
         const code = (err as { code?: string })?.code ?? "PROVIDER_ERROR";
         const isQuota = code === "AI_PROVIDER_QUOTA_EXCEEDED";
+        const isRateLimit = code === "AI_PROVIDER_RATE_LIMITED";
         if (isQuota) quotaExhausted = true;
+        if (isRateLimit && opts.mode === "live") {
+          await new Promise((resolve) => setTimeout(resolve, 8500));
+        }
 
         const errCase: EvalCaseResult = {
           intentId: intent.id,
@@ -458,7 +509,7 @@ export async function runOfficialEvaluations(
           mode: opts.mode,
           provider: providerName,
           model: modelName,
-          status: isQuota ? "BLOCKED_PROVIDER_QUOTA" : "FAIL",
+          status: isQuota || isRateLimit ? "BLOCKED_PROVIDER_QUOTA" : "FAIL",
           taskSuccess: false,
           sanitizedProfile: intent.profile,
           userMessage: intent.text,
@@ -467,7 +518,12 @@ export async function runOfficialEvaluations(
           actualSummary: err instanceof Error ? err.message : String(err),
           assertions: [],
           toolTrace: collectedTools,
-          toolCalls: collectedTools.length,
+          toolCalls: Math.max(realToolCalls, collectedTools.length),
+          successfulToolCalls: okToolCalls,
+          rejectedToolCalls: rejToolCalls,
+          failedToolCalls: errToolCalls,
+          cachedToolHits,
+          safetyAssessable: false,
           llmRequests: llmReqs,
           inputTokens: totalInTokens,
           outputTokens: totalOutTokens,

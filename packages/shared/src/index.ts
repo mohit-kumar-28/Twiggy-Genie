@@ -381,7 +381,8 @@ export type Dish = z.infer<typeof DishSchema>;
 export const IntentProfileSchema = z.object({
   diet: IntentDietSchema,
   allergens: z.array(AllergenSchema),
-  city: CitySchema
+  city: CitySchema,
+  budget: z.number().nonnegative().optional()
 });
 
 export const IntentExpectSchema = z

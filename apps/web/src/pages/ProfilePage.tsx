@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { KeyRound, LogOut, MapPin } from "lucide-react";
+import { KeyRound, LogOut, MapPin, ShieldCheck } from "lucide-react";
 import {
   ALLERGEN_OPTIONS,
   DIET_OPTIONS,
@@ -9,17 +9,9 @@ import {
   type City,
   type Diet
 } from "@twiggy-genie/shared";
+import { Alert, Avatar, Badge, Button, Input, Select, ThemeToggle } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { ApiClientError } from "../lib/api";
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function ProfilePage() {
   const { auth, updateProfile, logout } = useAuth();
@@ -46,6 +38,13 @@ export function ProfilePage() {
   }, [auth]);
 
   if (!auth) return null;
+
+  const isDirty =
+    name.trim() !== auth.user.name ||
+    city !== auth.profile.city ||
+    diet !== auth.profile.diet ||
+    (budget.trim() === "" ? null : Number(budget)) !== (auth.profile.budget ?? null) ||
+    allergens.slice().sort().join(",") !== auth.profile.allergens.slice().sort().join(",");
 
   const toggleAllergen = (value: Allergen) => {
     setAllergens((prev) =>
@@ -87,17 +86,18 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="narrow">
-      <div className="card">
+    <div className="narrow" style={{ display: "grid", gap: "1.25rem" }}>
+      <section className="card">
         <div className="profile-header">
           <div style={{ display: "flex", alignItems: "center", gap: "0.9rem" }}>
-            <div className="avatar" aria-hidden="true">
-              {getInitials(auth.user.name)}
-            </div>
+            <Avatar name={auth.user.name} size="lg" />
             <div>
-              <h1 style={{ margin: 0, fontSize: "1.35rem" }}>{auth.user.name}</h1>
-              <p className="muted" style={{ margin: 0 }}>
-                {auth.user.email ?? "Evaluation User"}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{auth.user.name}</h1>
+                {isDirty && <Badge tone="warning">Unsaved edits</Badge>}
+              </div>
+              <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.9rem" }}>
+                {auth.user.email ?? "Evaluation User"} · {auth.profile.city}
               </p>
             </div>
           </div>
@@ -105,7 +105,7 @@ export function ProfilePage() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
             <Link to="/addresses" className="btn btn-secondary btn-sm">
               <MapPin size={15} />
-              <span>Manage Addresses</span>
+              <span>Addresses</span>
             </Link>
             <Link to="/settings/tokens" className="btn btn-secondary btn-sm">
               <KeyRound size={15} />
@@ -123,102 +123,119 @@ export function ProfilePage() {
         </div>
 
         {error && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: "1rem" }}>
-            {error}
+          <div style={{ marginBottom: "1rem" }}>
+            <Alert variant="error">{error}</Alert>
           </div>
         )}
         {success && (
-          <div className="alert alert-success" role="status" style={{ marginBottom: "1rem" }}>
-            {success}
+          <div style={{ marginBottom: "1rem" }}>
+            <Alert variant="success">{success}</Alert>
           </div>
         )}
 
         <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label htmlFor="prof-name">Full Name</label>
-            <input
-              id="prof-name"
-              className="input"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="prof-city">Current City</label>
-            <select
-              id="prof-city"
-              className="select"
-              value={city}
-              onChange={(e) => setCity(e.target.value as City)}
-            >
-              {SIX_CITIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label>Dietary Preference</label>
-            <div className="diet-grid">
-              {DIET_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`diet-card ${diet === opt.value ? "selected" : ""}`}
-                  onClick={() => setDiet(opt.value)}
-                  aria-pressed={diet === opt.value}
-                >
-                  <strong>{opt.label}</strong>
-                  <span>{opt.description}</span>
-                </button>
-              ))}
+          <div className="onboard-section">
+            <div className="onboard-section-head">
+              <strong>Identity &amp; Location</strong>
+            </div>
+            <div className="two-col">
+              <Input
+                id="prof-name"
+                label="Full Name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Select
+                id="prof-city"
+                label="Current City"
+                value={city}
+                onChange={(e) => setCity(e.target.value as City)}
+              >
+                {SIX_CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
 
-          <div className="field">
-            <label>Food Allergens</label>
-            <div className="chip-group">
-              {ALLERGEN_OPTIONS.map((opt) => {
-                const selected = allergens.includes(opt.value);
-                return (
+          <div className="onboard-section">
+            <div className="onboard-section-head">
+              <strong>Dietary &amp; Allergen Guardrails</strong>
+              <span className="muted" style={{ fontSize: "0.78rem" }}>
+                <ShieldCheck size={13} style={{ verticalAlign: "middle" }} /> Enforced on Search, Cart &amp; Genie
+              </span>
+            </div>
+
+            <div className="field">
+              <label>Dietary Preference</label>
+              <div className="diet-grid">
+                {DIET_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
-                    className={`chip ${selected ? "selected" : ""}`}
-                    onClick={() => toggleAllergen(opt.value)}
-                    aria-pressed={selected}
+                    className={`diet-card ${diet === opt.value ? "selected" : ""}`}
+                    onClick={() => setDiet(opt.value)}
+                    aria-pressed={diet === opt.value}
                   >
-                    {opt.label}
+                    <strong>{opt.label}</strong>
+                    <span>{opt.description}</span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            </div>
+
+            <div className="field" style={{ marginTop: "0.85rem" }}>
+              <label>Food Allergens</label>
+              <div className="chip-group">
+                {ALLERGEN_OPTIONS.map((opt) => {
+                  const selected = allergens.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`chip ${selected ? "selected" : ""}`}
+                      onClick={() => toggleAllergen(opt.value)}
+                      aria-pressed={selected}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="prof-budget">Default Budget (₹ INR)</label>
-            <input
-              id="prof-budget"
-              className="input"
-              type="number"
-              min="0"
-              step="0.01"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-              placeholder="e.g. 500"
-            />
+          <div className="onboard-section">
+            <div className="onboard-section-head">
+              <strong>Budget &amp; Appearance</strong>
+            </div>
+            <div className="two-col">
+              <Input
+                id="prof-budget"
+                label="Default Budget (₹ INR)"
+                type="number"
+                min="0"
+                step="0.01"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                placeholder="e.g. 500"
+              />
+              <div className="field">
+                <label>Display Theme</label>
+                <ThemeToggle />
+              </div>
+            </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          <Button type="submit" variant="primary" size="lg" loading={saving}>
             {saving ? "Saving Changes..." : "Save Changes"}
-          </button>
+          </Button>
         </form>
-      </div>
+      </section>
     </div>
   );
 }

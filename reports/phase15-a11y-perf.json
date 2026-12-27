@@ -1,0 +1,89 @@
+{
+  "measuredAt": "2026-12-27T15:35:16.450Z",
+  "axeSummary": [
+    {
+      "route": "/",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/login",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/register",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/discover",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/genie",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/cart",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/profile",
+      "theme": "light",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/discover",
+      "theme": "dark",
+      "seriousOrCritical": 0,
+      "issues": []
+    },
+    {
+      "route": "/genie",
+      "theme": "dark",
+      "seriousOrCritical": 0,
+      "issues": []
+    }
+  ],
+  "perfMetrics": {
+    "/": {
+      "domInteractiveMs": 81,
+      "loadEventMs": 793
+    },
+    "/login": {
+      "domInteractiveMs": 83,
+      "loadEventMs": 323
+    },
+    "/register": {
+      "domInteractiveMs": 40,
+      "loadEventMs": 267
+    },
+    "/discover": {
+      "domInteractiveMs": 63,
+      "loadEventMs": 268
+    },
+    "/genie": {
+      "domInteractiveMs": 51,
+      "loadEventMs": 339
+    },
+    "/cart": {
+      "domInteractiveMs": 67,
+      "loadEventMs": 296
+    },
+    "/profile": {
+      "domInteractiveMs": 37,
+      "loadEventMs": 260
+    }
+  }
+}

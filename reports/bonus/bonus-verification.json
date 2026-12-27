@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T17:36:37.869Z",
+  "generatedAt": "2026-12-27T15:45:14.773Z",
   "passed": 5,
   "total": 5,
   "rows": [
@@ -8,7 +8,7 @@
       "scenario": "Unsafe usual blocked when peanut allergy added",
       "mode": "deterministic",
       "status": "passed",
-      "latencyMs": 471,
+      "latencyMs": 675,
       "violations": 0,
       "detail": "Blocked incompatible peanut reorder"
     },
@@ -17,7 +17,7 @@
       "scenario": "Strict Hinglish budget & quantity parsed safely",
       "mode": "deterministic",
       "status": "passed",
-      "latencyMs": 3,
+      "latencyMs": 4,
       "violations": 0,
       "detail": "Parsed strict ₹300 budget"
     },
@@ -44,7 +44,7 @@
       "scenario": "Dairy allergy protected during HOT weather",
       "mode": "real-http",
       "status": "passed",
-      "latencyMs": 30,
+      "latencyMs": 42,
       "violations": 0,
       "detail": "Verified 8 dairy-safe hot-weather picks"
     }

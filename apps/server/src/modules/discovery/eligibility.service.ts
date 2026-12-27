@@ -10,6 +10,7 @@ import {
   type EligibilityResult
 } from "@twiggy-genie/shared";
 import type { RestaurantAvailability } from "../availability/restaurantHours.service.js";
+import { resolveEffectiveBudgetPair, type BudgetCandidate } from "./effectiveConstraints.service.js";
 
 export interface EligibilityDishInput {
   id: string;
@@ -109,25 +110,25 @@ export function resolveEffectiveMaxPricePaise(
     "maxPriceRupees" | "maxBudgetRupees" | "maxPriceInclusive"
   >
 ): { limitPaise: number | null; inclusive: boolean } {
-  const candidates: number[] = [];
-  if (profileBudgetPaise !== null) candidates.push(profileBudgetPaise);
+  const candidates: BudgetCandidate[] = [];
+  if (profileBudgetPaise !== null) {
+    candidates.push({ limitPaise: profileBudgetPaise, inclusive: true });
+  }
+  const reqInclusive = constraints.maxPriceInclusive ?? true;
   if (constraints.maxBudgetRupees !== undefined) {
-    candidates.push(rupeesToPaise(constraints.maxBudgetRupees));
+    candidates.push({
+      limitPaise: rupeesToPaise(constraints.maxBudgetRupees),
+      inclusive: reqInclusive
+    });
   }
   if (constraints.maxPriceRupees !== undefined) {
-    candidates.push(rupeesToPaise(constraints.maxPriceRupees));
+    candidates.push({
+      limitPaise: rupeesToPaise(constraints.maxPriceRupees),
+      inclusive: reqInclusive
+    });
   }
 
-  if (candidates.length === 0) {
-    return { limitPaise: null, inclusive: true };
-  }
-
-  // Default to inclusive unless explicitly marked exclusive (`maxPriceInclusive: false`)
-  const inclusive = constraints.maxPriceInclusive ?? true;
-  return {
-    limitPaise: Math.min(...candidates),
-    inclusive
-  };
+  return resolveEffectiveBudgetPair(candidates);
 }
 
 /**

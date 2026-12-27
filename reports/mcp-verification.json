@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T16:15:08.939Z",
+  "generatedAt": "2026-12-27T15:42:44.385Z",
   "totalScenarios": 25,
   "passedScenarios": 25,
   "failedScenarios": 0,
@@ -65,16 +65,16 @@
     "invalidTransitions": 0
   },
   "latencyMs": {
-    "average": 15.46,
-    "median": 14.23,
-    "p95": 31.35
+    "average": 39.12,
+    "median": 33.78,
+    "p95": 83.32
   },
   "scenarios": [
     {
       "id": 1,
       "name": "Basic Vegetarian Ordering",
       "status": "passed",
-      "detail": "Placed and tracked order cmy4melx70008feykkmllo9j3"
+      "detail": "Placed and tracked order cmy60oqej0008feekpxgzkef7"
     },
     {
       "id": 2,
@@ -170,7 +170,7 @@
       "id": 17,
       "name": "High-Value Confirmation",
       "status": "passed",
-      "detail": "High-value order placed after 2-step confirmation (cmy4memo6002sfeykm00zup1w)"
+      "detail": "High-value order placed after 2-step confirmation (cmy60os5f002sfeekvji8xhab)"
     },
     {
       "id": 18,
@@ -200,7 +200,7 @@
       "id": 22,
       "name": "Order Cancellation",
       "status": "passed",
-      "detail": "Cancelled order cmy4memz9005efeykyidnmhgq; remained CANCELLED"
+      "detail": "Cancelled order cmy60ot0m005ufeek0zgnbsih; remained CANCELLED"
     },
     {
       "id": 23,

@@ -96,9 +96,9 @@ export const SearchRestaurantsMcpInputSchema = z
     max_spice: z.number().int().min(0).max(5).optional().describe("Maximum spice level (0-5)."),
     max_eta_minutes: z.number().int().positive().max(180).optional().describe("Maximum estimated delivery time in minutes."),
     max_distance_km: z.number().positive().max(50).optional().describe("Maximum distance in km."),
-    open_only: z.boolean().optional().describe("Only include currently open restaurants."),
+    open_only: z.boolean().optional().describe("Only include currently open restaurants (defaults to true for ordering)."),
     sort_by: z
-      .enum(["relevance", "rating", "price_asc", "price_desc", "eta", "distance"])
+      .enum(["relevance", "rating", "price_asc", "price_desc", "eta", "distance", "less_spicy", "most_spicy", "best_value"])
       .optional()
       .describe("Sort order."),
     page: z.number().int().positive().max(100).optional().describe("Page number (default 1)."),
@@ -107,10 +107,60 @@ export const SearchRestaurantsMcpInputSchema = z
   })
   .strict();
 
+export const McpEligibleDishRecommendationSchema = z.object({
+  dish_id: z.string(),
+  dish_name: z.string(),
+  restaurant_id: z.string(),
+  restaurant_name: z.string(),
+  cuisine: z.string(),
+  price_paise: z.number().int().nonnegative(),
+  estimated_total_paise: z.number().int().nonnegative(),
+  rating: z.number(),
+  veg_type: z.string(),
+  jain_friendly: z.boolean(),
+  spice_level: z.number().int().min(0).max(5),
+  allergens: z.array(z.string()),
+  prep_minutes: z.number().int().nonnegative(),
+  delivery_eta_minutes: z.number().int().nonnegative(),
+  is_available: z.boolean(),
+  is_open: z.boolean(),
+  can_order_now: z.boolean(),
+  eligibility_status: z.literal("ELIGIBLE")
+});
+
 export const SearchRestaurantsMcpOutputSchema = z.object({
   success: z.boolean(),
   error: McpErrorDetailSchema.optional(),
   city: z.string().optional(),
+  matching_restaurant_count: z.number().int().nonnegative().optional(),
+  eligible_dish_count: z.number().int().nonnegative().optional(),
+  no_result_reason: z
+    .enum([
+      "NO_OPEN_RESTAURANTS",
+      "NO_MATCHING_DISHES",
+      "DIET_RESTRICTION",
+      "ALLERGEN_RESTRICTION",
+      "BUDGET_RESTRICTION",
+      "ETA_RESTRICTION",
+      "SPICE_RESTRICTION",
+      "LOCATION_UNAVAILABLE"
+    ])
+    .nullable()
+    .optional(),
+  applied_constraints: z
+    .object({
+      diet: McpDietEnum,
+      exclude_allergens: z.array(z.string()),
+      budget_paise: z.number().int().nonnegative().nullable(),
+      budget_inclusive: z.boolean(),
+      budget_clamped_to_profile: z.boolean().optional(),
+      max_eta_minutes: z.number().int().positive().optional(),
+      min_spice: z.number().int().min(0).max(5).optional(),
+      max_spice: z.number().int().min(0).max(5).optional(),
+      open_only: z.boolean()
+    })
+    .optional(),
+  eligible_dishes: z.array(McpEligibleDishRecommendationSchema).optional(),
   restaurants: z
     .array(
       z.object({
